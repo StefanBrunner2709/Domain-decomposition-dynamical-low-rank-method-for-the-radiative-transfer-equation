@@ -17,7 +17,8 @@ Leave-one-run-out: fit on all other runs, predict the left-out run. Compared:
               balancers use only ratios of the plain model, the scale does not matter.
   calibrated  t = a + l Nx + b (Nx + Nmu) r^2 + c r^3 (CostModel, nnls)
 
-Results: data/benchmarks/costmodel.json, plots/bench_costmodel.png
+Results: data/benchmarks/costmodel.json,
+         plots/bench_costmodel_error.png, plots/bench_costmodel_parts.png
 """
 from DLR_rt.benchmarks.d1x1 import common as C  # first, sets the BLAS threads
 
@@ -133,102 +134,67 @@ def report(records, ev):
               f"{np.median(e) * 100:>+7.1f}%")
 
 
+SIMPLE = {"axes.spines.top": False, "axes.spines.right": False, "font.size": 11,
+          "legend.frameon": False}
+
+
 def plot(data: dict):
-    """
-    (a) predicted vs measured, (b) median error per left-out run, (c) calibrated cost
-    split into its parts per subdomain size, (d) error per subdomain size.
-    """
+    """Two figures: prediction error and the parts of the cost, per subdomain size."""
     records, ev = data["records"], data["eval"]
     Nmu = records[0]["Nmu"]
     a, lin, b, c = ev["coef"]
     y = np.concatenate([[s["t_step"] for s in r["samples"]] for r in records]) * 1e3
     Nx_all = np.concatenate([[s["Nx"] for s in r["samples"]] for r in records])
     sizes = sorted(set(Nx_all))
-
-    fig, ((ax_a, ax_b), (ax_c, ax_d)) = plt.subplots(2, 2, figsize=(14, 10.5))
-
-    # (a) predicted vs measured, every window of every subdomain
-    for m, marker in (("plain", "o"), ("calibrated", "s")):
-        p = np.concatenate(ev["pred"][m]) * 1e3
-        ax_a.loglog(y, p, marker, ms=3, alpha=0.35, color=COLORS[m], mec="none",
-                    label=m)
-    lim = [y.min() * 0.7, y.max() * 1.4]
-    ax_a.plot(lim, lim, "k--", lw=1, label="exact")
-    ax_a.set(xlim=lim, ylim=lim, xlabel="measured time per step (ms)",
-             ylabel="predicted time per step (ms)",
-             title="(a) Prediction of left-out runs, every window")
-    ax_a.legend(fontsize=9, markerscale=2)
-
-    # (b) median relative error per left-out run
-    labels = [f"{r['inflow']} $\\varepsilon$={r['eps']:g}\n{r['layout']}" for r in records]
-    x = np.arange(len(records))
-    for j, m in enumerate(COLORS):
-        med = []
-        for k, r in enumerate(records):
-            meas = np.array([s["t_step"] for s in r["samples"]])
-            med.append(np.median(abs(np.array(ev["pred"][m][k]) / meas - 1)) * 100)
-        ax_b.bar(x + (j - 0.5) * 0.38, med, 0.36, color=COLORS[m], label=m)
-    ax_b.set_xticks(x, labels, fontsize=8)
-    ax_b.set(ylabel="median relative error (%)",
-             title="(b) Error per left-out run (fitted on the other runs)")
-    ax_b.legend(fontsize=9)
-
-    # (c) calibrated cost per subdomain size at its median rank, split into parts
-    parts = {"fixed $a$": [], "$l\\,N_x$": [], "$b\\,(N_x+N_\\mu)\\,r^2$": [],
-             "$c\\,r^3$": []}
-    meas_mean, r_med = [], []
-    for n in sizes:
-        sel = Nx_all == n
-        r = np.median(np.concatenate([[s["r"] for s in rr["samples"] if s["Nx"] == n]
-                                      for rr in records]))
-        r_med.append(r)
-        for key, val in zip(parts, (a, lin * n, b * (n + Nmu) * r**2, c * r**3)):
-            val_ms = val * 1e3
-            parts[key].append(val_ms)
-        meas_mean.append(np.median(y[sel]))
     xs = np.arange(len(sizes))
-    bottom = np.zeros(len(sizes))
-    greys = ["0.25", "0.5", "C1", "0.8"]
-    for (key, vals), col in zip(parts.items(), greys):
-        ax_c.bar(xs, vals, 0.6, bottom=bottom, color=col, label=key,
-                 edgecolor="white", linewidth=1)
-        bottom += np.array(vals)
-    ax_c.plot(xs, meas_mean, "kD", ms=7, label="measured (median)")
-    for xi, tot, meas in zip(xs, bottom, meas_mean):
-        ax_c.annotate(f"{a * 1e3 / tot * 100:.0f}% fixed", (xi, max(tot, meas)),
-                      ha="center", va="bottom", fontsize=8, xytext=(0, 8),
-                      textcoords="offset points")
-    ax_c.set_xticks(xs, [f"$N_x$={n}\n$r$={r:.0f}" for n, r in zip(sizes, r_med)],
-                    fontsize=8)
-    ax_c.set_ylim(0, 1.12 * max(bottom.max(), max(meas_mean)))
-    ax_c.set(ylabel="time per step (ms)",
-             title="(c) Calibrated cost per subdomain size (median rank)")
-    ax_c.legend(fontsize=8, loc="upper left")
+    ticks = [str(n) for n in sizes]
 
-    # (d) relative error per subdomain size, both models
-    for j, m in enumerate(COLORS):
-        e = errors(records, ev, m) * 100
-        data_m = [e[Nx_all == n] for n in sizes]
-        bp = ax_d.boxplot(data_m, positions=xs + (j - 0.5) * 0.36, widths=0.3,
-                          patch_artist=True, showfliers=False,
-                          medianprops=dict(color="k"))
-        for box in bp["boxes"]:
-            box.set(facecolor=COLORS[m], alpha=0.8)
-        ax_d.plot([], [], "s", color=COLORS[m], label=m)
-    ax_d.axhline(0, color="k", lw=1)
-    ax_d.set_xticks(xs, [f"$N_x$={n}" for n in sizes], fontsize=8)
-    ax_d.set(ylabel="(predicted - measured) / measured (%)",
-             title="(d) Error per subdomain size (boxes: 25-75 %, whiskers 1.5 IQR)")
-    ax_d.legend(fontsize=9)
+    # 1) median relative error per subdomain size, both models (leave-one-run-out)
+    with plt.rc_context(SIMPLE):
+        fig, ax = plt.subplots(figsize=(7, 4.2))
+        for j, m in enumerate(COLORS):
+            e = abs(errors(records, ev, m)) * 100
+            med = [np.median(e[Nx_all == n]) for n in sizes]
+            x = xs + (j - 0.5) * 0.38
+            ax.bar(x, med, 0.36, color=COLORS[m], label=f"{m} model")
+            for xi, v in zip(x, med):
+                ax.text(xi, v + 1, f"{v:.0f}%", ha="center", va="bottom", fontsize=9)
+        ax.set_xticks(xs, ticks)
+        ax.set(xlabel="grid points $N_x$ of the subdomain",
+               ylabel="median relative error (%)")
+        ax.grid(axis="y", alpha=0.3)
+        ax.legend()
+        fig.tight_layout()
+        print(f"Saved {P.save_fig(fig, f'bench_{NAME}_error')}")
 
-    for ax in (ax_a, ax_b, ax_c, ax_d):
-        ax.grid(True, which="major", alpha=0.3)
-    r0 = records[0]
-    fig.suptitle(f"Cost model of one subdomain step: plain vs. calibrated "
-                 f"($N_\\mu$ = {Nmu}, tol {r0['tol']:.0e}, window {r0['window']} steps, "
-                 f"leave-one-run-out)")
-    fig.tight_layout()
-    print(f"Saved {P.save_fig(fig, f'bench_{NAME}')}")
+    # 2) calibrated cost per subdomain size at its median rank, split into parts
+    r_med = [np.median([s["r"] for rr in records for s in rr["samples"] if s["Nx"] == n])
+             for n in sizes]
+    parts = {"fixed cost $a$": [a] * len(sizes),
+             "per row $l\\,N_x$": [lin * n for n in sizes],
+             "rank part $b\\,(N_x+N_\\mu)\\,r^2 + c\\,r^3$":
+                 [b * (n + Nmu) * r**2 + c * r**3 for n, r in zip(sizes, r_med)]}
+    with plt.rc_context(SIMPLE):
+        fig, ax = plt.subplots(figsize=(7, 4.2))
+        bottom = np.zeros(len(sizes))
+        for (key, vals), col in zip(parts.items(), ["0.35", "0.7", "C1"]):
+            v = np.array(vals) * 1e3
+            ax.bar(xs, v, 0.6, bottom=bottom, color=col, label=key,
+                   edgecolor="white", linewidth=1)
+            bottom += v
+        meas = [np.median(y[Nx_all == n]) for n in sizes]
+        ax.plot(xs, meas, "kD", ms=6, label="measured (median)")
+        for xi, tot, m in zip(xs, bottom, meas):
+            ax.text(xi, max(tot, m) + 0.05, f"{a * 1e3 / tot * 100:.0f}% fixed",
+                    ha="center", va="bottom", fontsize=9)
+        ax.set_xticks(xs, [f"{n}\n($r$ = {r:.0f})" for n, r in zip(sizes, r_med)])
+        ax.set(xlabel="grid points $N_x$ of the subdomain (median rank)",
+               ylabel="time per step (ms)",
+               ylim=(0, 1.15 * max(bottom.max(), max(meas))))
+        ax.grid(axis="y", alpha=0.3)
+        ax.legend(fontsize=9, loc="upper left")
+        fig.tight_layout()
+        print(f"Saved {P.save_fig(fig, f'bench_{NAME}_parts')}")
 
 
 if __name__ == "__main__":

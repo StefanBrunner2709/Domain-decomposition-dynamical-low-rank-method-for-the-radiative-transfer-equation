@@ -47,6 +47,7 @@ def test_neighbours():
     (3, ["12", "dynamic"]),   # bad start, the balancer migrates subdomains
     (3, ["3", "split"]),      # SplitBalancer, close to serial instead of identical
     (3, ["3", "split", "measured"]),
+    (3, ["3", "shift"]),      # InterfaceBalancer, close to serial
 ])
 def test_mpi_matches_serial(n_ranks, args):
     out = subprocess.run(

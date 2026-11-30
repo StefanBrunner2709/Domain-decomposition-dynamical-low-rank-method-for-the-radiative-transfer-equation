@@ -172,6 +172,38 @@ def test_measured_weights_and_hysteresis():
     assert all(bal.bounds == [0, 3, 4] and bal.n_moved == 1 for bal, _ in out)
 
 
+def test_calibrated_weights():
+    """
+    weights="calibrated": measured weights until the cost model is fitted (6
+    samples), then the calibrated model with the current ranks. The fake busy times
+    follow t = 1 ms + 1 us Nx exactly, the fit has to find that and keep using it
+    even when the measured times get noisy.
+    """
+    Nx = [64, 64, 512, 512]
+
+    def fn(comm):
+        rank = comm.Get_rank()
+        bounds = [0, 2, 4]
+        d = fake_domains(bounds, rank, np.full(4, 5))
+        for g, n in zip(d["grids"], Nx[bounds[rank]:bounds[rank + 1]]):
+            g.Nx = n
+        bal = Balancer(comm, bounds, every=1, weights="calibrated", min_gain=1.0)
+        for step in (1, 2):
+            for tm, g in zip(d["timers"], d["grids"]):
+                tm.times["PSI"] += 1e-3 + 1e-6 * g.Nx  # one step since the last
+            d = bal.step(step, 0.1 * step, d)
+        local = bal._local_weights(d)
+        return bal, local
+
+    out = run_ranks(2, fn)
+    for bal, local in out:
+        assert bal.calibrate and bal.cost_fn() is not None  # 8 samples after step 2
+        assert len(bal.cost.y) == 8
+    assert np.allclose(np.concatenate([w for _, w in out]),
+                       [1e-3 + 1e-6 * n for n in Nx], rtol=1e-6)
+    assert out[0][0].summary()["cost_coef"] is not None
+
+
 def test_only_every_k_steps():
     ranks_r = np.array([30, 30, 5, 5, 5, 5, 5, 5])
     out = run_balancer(2, [0, 4, 8], ranks_r, steps=[0, 1, 2, 3], every=4,

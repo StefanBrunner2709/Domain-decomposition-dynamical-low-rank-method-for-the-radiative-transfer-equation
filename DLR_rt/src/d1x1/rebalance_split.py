@@ -178,29 +178,39 @@ def model_cost(Nx, Nmu, r):
     return (np.asarray(Nx, dtype=float) + Nmu) * r**2 + r**3
 
 
-def child_weight(w: float, Nx: int, r: int, Nx_c: int, r_c: int, Nmu: int) -> float:
+def _cost(cost, Nmu: int):
+    """cost(Nx, r) of a subdomain: the given one (calibrated) or the plain model."""
+    return cost if cost is not None else (lambda Nx, r: model_cost(Nx, Nmu, r))
+
+
+def child_weight(w: float, Nx: int, r: int, Nx_c: int, r_c: int, Nmu: int,
+                 cost=None) -> float:
     """
     Estimated weight of a child (Nx_c points, rank r_c) of a parent with weight w.
 
-    The parent's weight scaled with the cost model, w model(child) / model(parent).
-    For model weights this is exactly model(child); for measured weights it keeps the
-    measured level. The two children together cost more than the parent (the
-    Nmu r^2 + r^3 part is paid twice), so a split is not free.
+    The parent's weight scaled with the cost model, w cost(child) / cost(parent).
+    cost: cost(Nx, r), e.g. the calibrated costmodel.CostModel; None = the plain
+    model. For model weights this is exactly cost(child); for measured weights it
+    keeps the measured level. The two children together cost more than the parent
+    (the fixed cost and the Nmu r^2 + r^3 part are paid twice), a split is not free.
     """
-    return float(w * model_cost(Nx_c, Nmu, r_c) / model_cost(Nx, Nmu, r))
+    c = _cost(cost, Nmu)
+    return float(w * c(Nx_c, r_c) / c(Nx, r))
 
 
 def merged_weight(w_a: float, w_b: float, Nx_a: int, r_a: int, Nx_b: int, r_b: int,
-                  r_m: int, Nmu: int) -> float:
+                  r_m: int, Nmu: int, cost=None) -> float:
     """
     Estimated weight of the merge of a and b with the (truncated) merged rank r_m.
 
-    (w_a + w_b) model(merged) / (model(a) + model(b)), exactly model(merged) for
-    model weights. Merging only pays if r_m stays close to max(r_a, r_b); without
-    truncation r_m = r_a + r_b and the merged domain is much more expensive.
+    (w_a + w_b) cost(merged) / (cost(a) + cost(b)), exactly cost(merged) for model
+    weights; cost as in child_weight. Merging only pays if r_m stays close to
+    max(r_a, r_b); without truncation r_m = r_a + r_b and the merged domain is much
+    more expensive.
     """
-    cost_ab = model_cost(Nx_a, Nmu, r_a) + model_cost(Nx_b, Nmu, r_b)
-    return float((w_a + w_b) * model_cost(Nx_a + Nx_b, Nmu, r_m) / cost_ab)
+    c = _cost(cost, Nmu)
+    cost_ab = c(Nx_a, r_a) + c(Nx_b, r_b)
+    return float((w_a + w_b) * c(Nx_a + Nx_b, r_m) / cost_ab)
 
 
 def can_split(Nx: int, r: int, min_size: int) -> bool:
@@ -209,7 +219,7 @@ def can_split(Nx: int, r: int, min_size: int) -> bool:
 
 
 def plan_splits(w, Nx, r, p: int, Nmu: int, eps: float, min_size: int,
-                max_new: int, min_gain: float = 0.0) -> list[int]:
+                max_new: int, min_gain: float = 0.0, cost=None) -> list[int]:
     """
     Global indices of the domains to split (in the middle) this round, sorted.
 
@@ -220,6 +230,7 @@ def plan_splits(w, Nx, r, p: int, Nmu: int, eps: float, min_size: int,
     max_new splits. Splits that do not help right away are allowed (two halves of
     a block may be needed), at the end only the shortest prefix with the smallest
     bottleneck is kept, and only if it lowers the bottleneck by more than min_gain.
+    cost: cost(Nx, r) for the children (calibrated model), None = plain model.
     """
     w, Nx, r = list(map(float, w)), list(map(int, Nx)), list(map(int, r))
     orig = list(range(len(w)))  # original index, -1 for a child of this round
@@ -234,7 +245,7 @@ def plan_splits(w, Nx, r, p: int, Nmu: int, eps: float, min_size: int,
             break
         i = max(cand, key=lambda i: w[i])
         m = Nx[i] // 2
-        children = [child_weight(w[i], Nx[i], r[i], n, r[i], Nmu)
+        children = [child_weight(w[i], Nx[i], r[i], n, r[i], Nmu, cost=cost)
                     for n in (m, Nx[i] - m)]
         todo.append(orig[i])
         w[i:i + 1], Nx[i:i + 1] = children, [m, Nx[i] - m]

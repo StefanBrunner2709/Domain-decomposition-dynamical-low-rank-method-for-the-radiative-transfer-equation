@@ -15,7 +15,10 @@ balanced: static. Even split vs. balanced split (partition.balanced_bounds) for
 dynamic:  the split is recomputed during the run every --every steps and the
           subdomains migrate (balancer.Balancer), vs. the static even split.
 split:    also the geometry adapts (balancer.SplitBalancer): expensive subdomains
-          are split, cheap neighbours merged, vs. Balancer and the static split.
+          are split, cheap neighbours merged, vs. Balancer and the static split,
+          and the interface shifting of shift.InterfaceBalancer (one subdomain per
+          process, the process boundaries move by rows). Column 'eff.' is the
+          imbalance per update window (common.window_imbalance).
           Not bit-identical, column 'rel. diff' to the 1-process run instead.
           --eps sets the mean free path (coeff = 1/eps, larger eps: higher ranks),
           t_f default max(1, eps), dt from C.dt_eps.
@@ -175,16 +178,19 @@ def dynamic(args, world) -> list[dict]:
 
 def split(args, world) -> list[dict]:
     """
-    Static even split vs. Balancer vs. SplitBalancer, for every p.
+    Static even split vs. Balancer vs. SplitBalancer vs. InterfaceBalancer, per p.
 
-    All variants start from the even split of n_domains, "split 1/proc" starts
-    from one subdomain per process (the balancer has to create the geometry).
+    All variants start from the even split of n_domains, "split 1/proc" and "shift"
+    start from one subdomain per process (the balancer has to adapt the geometry).
+    All runs record the busy time per window of min(--every) steps, so the static
+    runs are measured on the same windows as the balanced ones.
     p = 1 is the reference: Balancer runs are bit-identical to it, split runs only
     close to it (rel. diff, the same size as the difference between two fixed
     decompositions is expected).
     """
     n_domains = args.n_domains or 2 * max(args.ranks)
-    ref = C.run_mpi(1, args.Nx, n_domains, **case(args))
+    window = min(args.every)
+    ref = C.run_mpi(1, args.Nx, n_domains, **case(args), busy_every=window)
     records = []
     if ref is not None:
         rec = C.summary(ref, 1, args.Nx, n_domains)
@@ -202,36 +208,45 @@ def split(args, world) -> list[dict]:
             variants[f"split {e}"] = (n_domains, dict(every=e, **split_kw))
             if p < n_domains:
                 variants[f"split 1/proc {e}"] = (p, dict(every=e, **split_kw))
+            variants[f"shift {e}"] = (p, dict(mode="shift", every=e, drop_tol=args.tol,
+                                              min_size=args.min_size,
+                                              damping=args.damping,
+                                              eps=args.shift_tol))
         for name, (n0, balance) in variants.items():
             if name.startswith("dynamic") and n0 == p:
                 continue  # one subdomain per process, nothing to move
-            res = C.run_mpi(p, args.Nx, n0, **case(args), balance=balance)
+            res = C.run_mpi(p, args.Nx, n0, **case(args), balance=balance,
+                            busy_every=window)
             if res is None:
                 continue
             rec = C.summary(res, p, args.Nx, n0)
             rec.update(split=name, identical=C.identical(res, ref),
                        rel_diff=C.rel_diff(res, ref))
             records.append(rec)
-            if balance and balance.get("mode") == "split" and p == max(args.ranks):
+            if balance and balance.get("mode") in ("split", "shift") \
+                    and p == max(args.ranks):
                 fig = C.details_figure(res, f"{name} p = {p}")
                 slug = name.replace(" ", "_").replace("/", "per")
                 print(f"Saved {P.save_fig(fig, f'bench_split_{tag(args)}_p{p}_{slug}')}")
 
     if world.Get_rank() == 0:
-        print(f"\n{'p':>3} {'variant':>18} {'ms/step':>8} {'gain':>6} {'imbalance':>10} "
-              f"{'domains':>9} {'splits':>6} {'merges':>6} {'moved':>6} "
+        print(f"\n{'p':>3} {'variant':>18} {'ms/step':>8} {'gain':>6} {'imbal.':>7} "
+              f"{'eff.':>6} {'domains':>9} {'geometry':>12} {'moved':>6} "
               f"{'rel. diff':>9} {'rebal.':>7}")
         even = {}
         for rec in records[1:]:
             even.setdefault(rec["p"], rec["time_per_step"])
             bal = rec["balancer"] or {}
             share = max(rec["rebalance"]) / rec["runtime"] * 100 if bal else 0.0
+            geom = {"split": f"{bal.get('n_splits')}s {bal.get('n_merges')}m",
+                    "shift": f"{bal.get('n_shifts')}x {bal.get('rows_moved')}r"
+                    }.get(bal.get("mode"), "-")
             print(f"{rec['p']:>3} {rec['split']:>18} {rec['time_per_step'] * 1e3:>8.2f} "
                   f"{even[rec['p']] / rec['time_per_step']:>5.2f}x "
-                  f"{rec['imbalance']:>10.2f} "
-                  f"{rec['n_domains']:>4}->{rec['n_domains_final']:<4} "
-                  f"{bal.get('n_splits', '-'):>6} {bal.get('n_merges', '-'):>6} "
+                  f"{rec['imbalance']:>7.2f} {rec['imbalance_eff']:>6.2f} "
+                  f"{rec['n_domains']:>4}->{rec['n_domains_final']:<4} {geom:>12} "
                   f"{bal.get('n_moved', '-'):>6} {rec['rel_diff']:>9.1e} {share:>6.1f}%")
+        print("geometry: s = splits, m = merges, x = interface shifts, r = rows moved")
     return records
 
 
@@ -307,67 +322,124 @@ def plot_dynamic(records: list[dict], name: str):
     print(f"Saved {P.save_fig(fig, f'bench_dynamic_{name}')}")
 
 
+# Simple figures of the split experiment, one question each. Fixed colour per method
+# in every figure, the static split is the grey baseline.
+METHODS = {  # variant prefix -> (label, colour)
+    "even": ("static split", "0.55"),
+    "dynamic": ("Balancer (moves subdomains)", "C0"),
+    "split": ("SplitBalancer (splits / merges)", "C2"),
+    "shift": ("InterfaceBalancer (moves boundaries)", "C1"),
+}
+SIMPLE = {"axes.spines.top": False, "axes.spines.right": False, "font.size": 11,
+          "axes.titlesize": 12, "legend.frameon": False}
+
+
+def _method(variant: str) -> str | None:
+    """'dynamic 50' -> 'dynamic'; diagnostic variants ('split 1/proc') -> None."""
+    if "1/proc" in variant:
+        return None
+    return variant.split()[0]
+
+
+def plot_split_gain(records: list[dict], name: str):
+    """Gain of every balancer over the static split, grouped by p."""
+    ps = sorted({r["p"] for r in records if r["p"] > 1})
+    static = {r["p"]: r["time_per_step"] for r in records if r["split"] == "even"}
+    methods = [m for m in ("dynamic", "split", "shift")
+               if any(_method(r["split"]) == m for r in records)]
+    width = 0.8 / len(methods)
+    with plt.rc_context(SIMPLE):
+        fig, ax = plt.subplots(figsize=(8, 4.8))
+        for j, m in enumerate(methods):
+            label, col = METHODS[m]
+            for i, p in enumerate(ps):
+                rec = next((r for r in records if r["p"] == p
+                            and _method(r["split"]) == m), None)
+                x = i + (j - (len(methods) - 1) / 2) * width
+                if rec is None:  # e.g. Balancer with one subdomain per process
+                    ax.text(x, 1.01, "n/a", ha="center", va="bottom", fontsize=8,
+                            color="0.5")
+                    continue
+                gain = static[p] / rec["time_per_step"]
+                ax.bar(x, gain - 1, width * 0.92, bottom=1, color=col,
+                       label=label if i == 0 else None)
+                ax.text(x, max(gain, 1) + 0.01, f"{gain:.2f}x", ha="center",
+                        va="bottom", fontsize=9)
+        ax.axhline(1, color=METHODS["even"][1], lw=1.5)
+        ax.text(len(ps) - 0.5, 1, " static split", va="center", fontsize=9,
+                color="0.35")
+        ax.set_xticks(range(len(ps)), [f"p = {p}" for p in ps])
+        ax.set_xlim(-0.5, len(ps) - 0.5)
+        ax.set_ylabel("speedup over the static split")
+        lo, hi = ax.get_ylim()
+        ax.set_ylim(lo, hi + 0.08 * (hi - lo))  # room for the value labels
+        ax.grid(axis="y", alpha=0.3)
+        ax.legend(fontsize=8.5, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3)
+        fig.tight_layout()
+        print(f"Saved {P.save_fig(fig, f'bench_split_{name}_gain')}")
+
+
+def plot_split_imbalance(records: list[dict], name: str):
+    """Imbalance of every update window over time at the largest p."""
+    p = max(r["p"] for r in records)
+    with plt.rc_context(SIMPLE):
+        fig, ax = plt.subplots(figsize=(8, 4.5))
+        for m in ("even", "shift"):
+            rec = next((r for r in records if r["p"] == p and _method(r["split"]) == m
+                        and r.get("imbalance_windows")), None)
+            if rec is None:
+                continue
+            label, col = METHODS[m]
+            ax.plot(rec["busy_t"], rec["imbalance_windows"], color=col, lw=1.5,
+                    label=f"{label}, mean {rec['imbalance_eff']:.2f}")
+        ax.axhline(1, color="k", ls=":", lw=1)
+        ax.annotate("perfect balance", (1, 1), xycoords=("axes fraction", "data"),
+                    xytext=(-4, 4), textcoords="offset points", ha="right",
+                    va="bottom", fontsize=9, color="0.35")
+        ax.set(xlabel="time $t$", ylabel="max / mean busy time per window",
+               ylim=(0.95, None))
+        ax.legend(fontsize=9, loc="upper right")
+        fig.tight_layout()
+        print(f"Saved {P.save_fig(fig, f'bench_split_{name}_imbalance')}")
+
+
+def plot_split_boundaries(records: list[dict], name: str):
+    """Process boundaries of the InterfaceBalancer over time, static ones dashed."""
+    p = max(r["p"] for r in records)
+    rec = next((r for r in records if r["p"] == p and _method(r["split"]) == "shift"),
+               None)
+    if rec is None:
+        return
+    Nx, layout, t_end = rec["Nx"], rec["balancer"]["layout"], rec["t_hist"][-1]
+    times = [t for t, _, _ in layout] + [t_end]
+    # x position of every process boundary after every change, [change][boundary]
+    xb = np.array([np.cumsum(sizes)[np.array(b[1:-1], dtype=int) - 1] / Nx
+                   for _, sizes, b in layout])
+    with plt.rc_context(SIMPLE):
+        fig, ax = plt.subplots(figsize=(8, 4.8))
+        for k in range(1, p):  # static boundaries
+            ax.axhline(k / p, color=METHODS["even"][1], ls="--", lw=0.8)
+        for j in range(xb.shape[1]):
+            ax.stairs(xb[:, j], times, baseline=None, color=METHODS["shift"][1], lw=1.8)
+        edges = np.concatenate([[0], xb[-1], [1]])
+        for k in range(p):  # process labels at the right end
+            ax.text(t_end * 1.01, (edges[k] + edges[k + 1]) / 2, f"P{k}", va="center",
+                    fontsize=9, color="0.35")
+        ax.plot([], [], color=METHODS["shift"][1], lw=1.8,
+                label="InterfaceBalancer boundaries")
+        ax.plot([], [], color=METHODS["even"][1], ls="--", lw=0.8,
+                label="static boundaries")
+        ax.set(xlabel="time $t$", ylabel="position $x$", xlim=(0, t_end), ylim=(0, 1))
+        ax.legend(fontsize=9, loc="upper center", bbox_to_anchor=(0.5, -0.14), ncol=2)
+        fig.tight_layout()
+        print(f"Saved {P.save_fig(fig, f'bench_split_{name}_boundaries')}")
+
+
 def plot_split(records: list[dict], name: str):
-    """
-    (a) speedup and (b) imbalance of all variants vs. p, (c) subdomain and process
-    boundaries over time of the first split variant at the largest p, (d) final rank
-    over x of the static split vs. that split variant.
-    """
-    t1 = records[0]["time_per_step"]
-    Nx = records[0]["Nx"]
-    variants = list(dict.fromkeys(r["split"] for r in records[1:]))
-    fig, axes = plt.subplots(2, 2, figsize=(14, 10))
-    (ax_s, ax_i), (ax_l, ax_r) = axes
-    markers = ["o", "s", "^", "D", "v", "P"]
-    for i, v in enumerate(variants):
-        recs = [records[0]] + [r for r in records[1:] if r["split"] == v]
-        p = np.array([r["p"] for r in recs])
-        t = np.array([r["time_per_step"] for r in recs])
-        ax_s.plot(p, t1 / t, f"C{i}", marker=markers[i % 6], label=v)
-        ax_i.plot(p, [r["imbalance"] for r in recs], f"C{i}", marker=markers[i % 6],
-                  label=v)
-    p_all = sorted({r["p"] for r in records})
-    ax_s.plot(p_all, p_all, "k--", lw=1, label="ideal")
-    ax_s.set(xlabel="MPI processes $p$", ylabel="speedup vs. 1 process", xticks=p_all,
-             title=f"(a) Speedup, Nx = {Nx}, {records[0]['n_domains']} domains")
-    ax_i.axhline(1.0, color="k", ls="--", lw=1)
-    ax_i.set(xlabel="MPI processes $p$", ylabel="max busy / mean busy", xticks=p_all,
-             ylim=(0.95, None), title="(b) Measured load imbalance")
-
-    p_max = max(p_all)
-    split_recs = [r for r in records if r["p"] == p_max
-                  and (r.get("balancer") or {}).get("mode") == "split"]
-    if split_recs:
-        rec = split_recs[0]
-        layout, t_end = rec["balancer"]["layout"], rec["t_hist"][-1]
-        for k, (t0, sizes, bounds) in enumerate(layout):
-            t_next = layout[k + 1][0] if k + 1 < len(layout) else t_end
-            edges = np.cumsum(sizes)[:-1] / Nx
-            ax_l.hlines(edges, t0, t_next, color="0.6", lw=0.8)
-            proc = np.cumsum(sizes)[np.array(bounds[1:-1], dtype=int) - 1] / Nx
-            ax_l.hlines(proc, t0, t_next, color="C3", lw=2)
-        ax_l.plot([], [], color="0.6", lw=0.8, label="subdomain boundary")
-        ax_l.plot([], [], color="C3", lw=2, label="process boundary")
-        b = rec["balancer"]
-        ax_l.set(xlabel="$t$", ylabel="$x$", ylim=(0, 1), xlim=(0, t_end),
-                 title=f"(c) {rec['split']}, p = {p_max}: {b['n_splits']} splits, "
-                       f"{b['n_merges']} merges, {b['n_moved']} moves")
-        ax_l.legend(fontsize=8, loc="upper right")
-
-        static = next(r for r in records if r["p"] == p_max and r["split"] == "even")
-        for r, color, label in [(static, "C0", "even (static)"),
-                                (rec, "C3", rec["split"])]:
-            x = np.concatenate([[0], np.cumsum(r["final_sizes"])]) / Nx
-            ax_r.stairs(r["final_ranks"], x, color=color, lw=1.5, label=label)
-        ax_r.set(xlabel="$x$", ylabel="rank at $t_f$", ylim=(0, None),
-                 title="(d) Final rank per subdomain")
-        ax_r.legend(fontsize=8)
-    else:
-        ax_l.set_visible(False)
-        ax_r.set_visible(False)
-    for ax in (ax_s, ax_i):
-        ax.legend(fontsize=8)
-    print(f"Saved {P.save_fig(fig, f'bench_split_{name}')}")
+    """Three simple figures: gain, imbalance over time, process boundaries."""
+    plot_split_gain(records, name)
+    plot_split_imbalance(records, name)
+    plot_split_boundaries(records, name)
 
 
 PLOTS = {"balanced": plot_balanced, "dynamic": plot_dynamic, "split": plot_split}
@@ -391,10 +463,12 @@ def parser() -> argparse.ArgumentParser:
     ps.add_argument("--ranks", type=int, nargs="+",
                     help="processes p, default 1, 2, 4, ... <= mpirun -n")
     ps.add_argument("--n_domains", type=int, help="total, default 2 * max p")
-    ps.add_argument("--weights", choices=["measured", "model"], default="measured",
+    ps.add_argument("--weights", choices=["measured", "model", "calibrated"],
+                    default="measured",
                     help="balanced: busy time per subdomain of the 1-process run, "
                          "dynamic: since the last rebalance, "
-                         "or the cost model (Nx + Nmu) r^2 + r^3")
+                         "or the cost model (Nx + Nmu) r^2 + r^3, or the "
+                         "calibrated cost model (costmodel.py)")
     ps.add_argument("--every", type=int, nargs="+", default=[50],
                     help="dynamic: rebalance every ... steps, one run per value")
     ps.add_argument("--min_gain", type=float, default=0.05,
@@ -411,6 +485,10 @@ def parser() -> argparse.ArgumentParser:
     ps.add_argument("--merge_frac", type=float, default=0.25,
                     help="split: merge cheap pairs below this fraction of the mean")
     ps.add_argument("--max_domains", type=int, default=128)
+    ps.add_argument("--damping", type=float, default=0.3,
+                    help="shift: fraction of the computed row transfer per round")
+    ps.add_argument("--shift_tol", type=float, default=0.05,
+                    help="shift: tolerated imbalance, nothing moves below")
     ps.add_argument("--suffix", default="",
                     help="appended to all result file names (also for 'plot')")
     return ps

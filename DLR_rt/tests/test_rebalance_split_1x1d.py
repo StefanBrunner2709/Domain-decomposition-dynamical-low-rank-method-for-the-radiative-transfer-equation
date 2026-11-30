@@ -515,9 +515,13 @@ def test_integrate_mpi_with_splits_close_to_serial():
 
 
 def test_integrate_mpi_with_splits_deterministic():
-    """Model weights: the same decisions, bit-identical results in two runs."""
-    a = run_mpi_split(2, 256, 2, 0.15, every=5, weights="model")
-    b = run_mpi_split(2, 256, 2, 0.15, every=5, weights="model")
+    """
+    Model weights with the plain model: the same decisions, bit-identical results in
+    two runs. (calibrate=True would fit the cost model to measured times, then the
+    decisions depend on timing noise.)
+    """
+    a = run_mpi_split(2, 256, 2, 0.15, every=5, weights="model", calibrate=False)
+    b = run_mpi_split(2, 256, 2, 0.15, every=5, weights="model", calibrate=False)
     assert a[4].splits == b[4].splits and a[4].layout == b[4].layout
     assert a[4].summary()["n_splits"] >= 1
     assert np.array_equal(glued(a[0], a[1])[0], glued(b[0], b[1])[0])

@@ -311,7 +311,8 @@ def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
 
     bounds: rank k gets the subdomains bounds[k]:bounds[k+1], default even split.
     balance: keyword arguments of Balancer (every, weights, min_gain), starts from
-    bounds, a new Balancer for every run. With mode="split" a SplitBalancer, the
+    bounds, a new Balancer for every run. With mode="split" a SplitBalancer, with
+    mode="shift" an InterfaceBalancer (shift.py), the
     other keys are its arguments (eps, drop_tol, min_size, merge_frac, ...).
     eps: mean free path, coeff = 1/eps on all subdomains, dt = dt_eps (dt_of for 1).
     conservative: mu weights with sum 2, see conservative_mu.
@@ -323,6 +324,7 @@ def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
     from mpi4py import MPI
 
     from DLR_rt.src.d1x1.balancer import Balancer, SplitBalancer
+    from DLR_rt.src.d1x1.shift import InterfaceBalancer
     from DLR_rt.src.d1x1.mpi import gather_result, integrate_mpi
 
     comm = MPI.COMM_WORLD if comm is None else comm
@@ -331,7 +333,8 @@ def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
     dt = dt_of(Nx, cfl) if eps == 1.0 else dt_eps(Nx, cfl, eps)
     coeffs = None if eps == 1.0 else [1.0 / eps] * n_domains
     balance = dict(balance or {})
-    Bal = SplitBalancer if balance.pop("mode", None) == "split" else Balancer
+    Bal = {"split": SplitBalancer, "shift": InterfaceBalancer}.get(
+        balance.pop("mode", None), Balancer)
     rank = comm.Get_rank()
     sub = comm.Split(0 if rank < p else MPI.UNDEFINED, rank)
     best = None
@@ -436,6 +439,11 @@ def summary(res: RunResult, p: int, Nx: int, n_domains: int) -> dict:
         rebalance=[tim.get("rebalance", 0.0) for tim in res.rank_timings],
         balancer=res.balance or None,
         imbalance=max(busy) / np.mean(busy),  # 1 = all processes equally busy
+        # per window of busy_every steps (= update windows of the balancer), and the
+        # effective imbalance over all windows, see window_imbalance
+        imbalance_eff=window_imbalance(res)[1],
+        imbalance_windows=window_imbalance(res)[0],
+        busy_t=res.busy_t,
         balance=min(busy) / max(busy),  # E from the paper, 1 = perfectly balanced
         final_ranks=[h[-1] for h in res.rank_hist],
         final_sizes=[g.Nx for g in res.grids],
