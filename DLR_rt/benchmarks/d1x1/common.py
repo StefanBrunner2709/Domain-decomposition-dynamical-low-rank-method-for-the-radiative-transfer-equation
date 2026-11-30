@@ -172,6 +172,54 @@ def dt_of(Nx: int, cfl: float) -> float:
     return cfl / (Nx + 1)
 
 
+def dt_eps(Nx: int, cfl: float, eps: float, kappa: float = 1.0) -> float:
+    """
+    Stable dt for coeff = 1/eps (speed 1/eps, scattering rate 1/eps^2).
+
+    Transport CFL: dt <= cfl dx eps. Scattering in the explicit RK4: dt / eps^2 <= kappa,
+    with kappa below the RK4 limit 2.78 on the negative real axis.
+    For eps = 1 this is dt_of(Nx, cfl).
+    """
+    dx = 1.0 / (Nx + 1)
+    return min(cfl * dx * eps, kappa * eps**2)
+
+
+def drop_threshold(Nx: int, Nmu: int, dx: float, dmu: float, tol: float) -> float:
+    """The absolute threshold of lowrank.drop_basis on the dropped tail of sigma."""
+    return tol * np.sqrt(Nx * Nmu * dx * dmu)
+
+
+def eff_rank(sigma: np.ndarray, threshold: float) -> int:
+    """
+    Smallest r with sqrt(sum_{i >= r} sigma_i^2) < threshold, the criterion of
+    drop_basis without its min_rank floor.
+    """
+    sigma = np.asarray(sigma, float)
+    tail = np.sqrt(np.cumsum(sigma[::-1]**2)[::-1])  # tail[r] = ||sigma[r:]||
+    tail = np.append(tail, 0.0)
+    return int(np.argmax(tail < threshold))
+
+
+def conservative_mu(grids, lrs):
+    """
+    Use mu weights 2 / Nmu (sum 2) instead of grid.dmu = 2 / (Nmu - 1) (sum
+    2 Nmu / (Nmu - 1)), in place. With the default weights the discrete scattering
+    1/eps^2 (1/2 int f dmu - f) has the eigenvalue 1/(eps^2 (Nmu - 1)) > 0 for the
+    isotropic mode: f grows like exp(t / (eps^2 (Nmu - 1))), which dominates for
+    small eps. U S V^T and V^T V dmu = I stay the same.
+    """
+    for g, lr in zip(grids, lrs):
+        new = 2.0 / g.Nmu
+        lr.V *= np.sqrt(g.dmu / new)
+        lr.S *= np.sqrt(new / g.dmu)
+        g.dmu = new
+
+
+def singular_values(f: np.ndarray, dx: float, dmu: float) -> np.ndarray:
+    """Singular values of f in the weighted L2 norm (= those of S for f = U S V^T)."""
+    return np.linalg.svd(f * np.sqrt(dx * dmu), compute_uv=False)
+
+
 def cpu_mhz() -> float:
     """Current clock of the first core this process may run on."""
     cpu = min(os.sched_getaffinity(0))
@@ -191,17 +239,27 @@ def wait_idle(comm):
 
 def run_serial(Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float, cfl: float,
                tol: float, seed: int = 0, inflow: str = "tanh",
-               sizes: list[int] | None = None, repeat: int = 1, warmup: bool = True,
+               sizes: list[int] | None = None,
+               coeffs: list[float] | None = None,
+               dt: float | None = None, conservative: bool = False,
+               repeat: int = 1, warmup: bool = True,
                **kw) -> RunResult:
     """
     Serial domain decomposition (integrate_serial): warm-up, then repeat timed runs.
 
     Returns the fastest run, all runtimes in .extra["runtimes"].
+    coeffs: 1/eps per subdomain, None is the default 1. dt: None is dt_of(Nx, cfl).
+    conservative: mu weights with sum 2, see conservative_mu (needed for small eps).
     kw go to integrate_serial, e.g. use_neighbours or snap_every.
     """
+    step = dt_of(Nx, cfl) if dt is None else dt
+
     def once():
-        grids, lrs, rngs = setup_domains(Nx, Nmu, r, n_domains, seed, sizes=sizes)
-        return integrate_serial(lrs, grids, rngs, t_f, dt_of(Nx, cfl), tol, tol,
+        grids, lrs, rngs = setup_domains(Nx, Nmu, r, n_domains, seed, sizes=sizes,
+                                         coeffs=coeffs)
+        if conservative:
+            conservative_mu(grids, lrs)
+        return integrate_serial(lrs, grids, rngs, t_f, step, tol, tol,
                                 inflow=INFLOWS[inflow], progress=False, **kw)
 
     if warmup:
@@ -215,15 +273,19 @@ def run_serial(Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float, cfl: fl
 def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
             cfl: float, tol: float, seed: int = 0, inflow: str = "tanh",
             sizes: list[int] | None = None, bounds: list[int] | None = None,
-            balance: dict | None = None, repeat: int = 1, warmup: bool = True,
-            comm=None, **kw) -> RunResult | None:
+            balance: dict | None = None, eps: float = 1.0, conservative: bool = False,
+            repeat: int = 1, warmup: bool = True, comm=None,
+            **kw) -> RunResult | None:
     """
     Run on the first p ranks of comm (default COMM_WORLD): a short warm-up, then
     repeat timed runs. Collective, every rank of comm has to call it.
 
     bounds: rank k gets the subdomains bounds[k]:bounds[k+1], default even split.
     balance: keyword arguments of Balancer (every, weights, min_gain), starts from
-    bounds, a new Balancer for every run.
+    bounds, a new Balancer for every run. With mode="split" a SplitBalancer, the
+    other keys are its arguments (eps, drop_tol, min_size, merge_frac, ...).
+    eps: mean free path, coeff = 1/eps on all subdomains, dt = dt_eps (dt_of for 1).
+    conservative: mu weights with sum 2, see conservative_mu.
     kw go to integrate_mpi, e.g. use_neighbours or snap_every.
 
     Returns the fastest gathered RunResult on rank 0 of comm, with all runtimes and
@@ -231,21 +293,27 @@ def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
     """
     from mpi4py import MPI
 
-    from DLR_rt.src.d1x1.balancer import Balancer
+    from DLR_rt.src.d1x1.balancer import Balancer, SplitBalancer
     from DLR_rt.src.d1x1.mpi import gather_result, integrate_mpi
 
     comm = MPI.COMM_WORLD if comm is None else comm
     start = bounds if bounds is not None else even_bounds(n_domains, p)
     assert len(start) == p + 1 and start[-1] == n_domains, "Invalid bounds"
-    dt = dt_of(Nx, cfl)
+    dt = dt_of(Nx, cfl) if eps == 1.0 else dt_eps(Nx, cfl, eps)
+    coeffs = None if eps == 1.0 else [1.0 / eps] * n_domains
+    balance = dict(balance or {})
+    Bal = SplitBalancer if balance.pop("mode", None) == "split" else Balancer
     rank = comm.Get_rank()
     sub = comm.Split(0 if rank < p else MPI.UNDEFINED, rank)
     best = None
     if sub != MPI.COMM_NULL:
         def once(t_end):
-            grids, lrs, rngs = setup_domains(Nx, Nmu, r, n_domains, seed, sizes=sizes)
+            grids, lrs, rngs = setup_domains(Nx, Nmu, r, n_domains, seed, sizes=sizes,
+                                             coeffs=coeffs)
+            if conservative:
+                conservative_mu(grids, lrs)
             mine = slice_of(start, sub.Get_rank())
-            bal = Balancer(sub, start, **balance) if balance else None
+            bal = Bal(sub, start, **balance) if balance else None
             sub.Barrier()
             return integrate_mpi(lrs[mine], grids[mine], rngs[mine], t_end, dt, sub,
                                  tol, tol, inflow=INFLOWS[inflow], progress=False,
@@ -272,6 +340,12 @@ def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
 def identical(a: RunResult, b: RunResult) -> bool:
     """Same f and same rank history, bit by bit."""
     return bool(np.array_equal(a.f(), b.f()) and a.rank_hist == b.rank_hist)
+
+
+def rel_diff(a: RunResult, b: RunResult) -> float:
+    """||f_a - f_b|| / ||f_b|| at t_f, same grid (for runs that are not identical)."""
+    fa, fb = a.f(), b.f()
+    return float(np.linalg.norm(fa - fb) / np.linalg.norm(fb))
 
 
 ### Records
@@ -327,7 +401,7 @@ def summary(res: RunResult, p: int, Nx: int, n_domains: int) -> dict:
     owner = res.owner or [0] * res.n_domains
 
     return dict(
-        p=p, Nx=Nx, n_domains=n_domains, steps=steps,
+        p=p, Nx=Nx, n_domains=n_domains, n_domains_final=res.n_domains, steps=steps,
         runtime=res.runtime, time_per_step=res.runtime / steps,
         busy=busy, exchange=[tim.get("exchange", 0.0) for tim in per_rank],
         rebalance=[tim.get("rebalance", 0.0) for tim in res.rank_timings],
@@ -335,6 +409,7 @@ def summary(res: RunResult, p: int, Nx: int, n_domains: int) -> dict:
         imbalance=max(busy) / np.mean(busy),  # 1 = all processes equally busy
         balance=min(busy) / max(busy),  # E from the paper, 1 = perfectly balanced
         final_ranks=[h[-1] for h in res.rank_hist],
+        final_sizes=[g.Nx for g in res.grids],
         domains_per_rank=[owner.count(i) for i in range(p)],
         t_hist=res.time[::every],
         rank_imbalance=rank_imbalance(res, p)[::every].tolist(),

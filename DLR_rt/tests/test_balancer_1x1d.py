@@ -48,10 +48,24 @@ class ThreadComm:
         vals = self._exchange(x)
         return max(vals) if op == MPI.MAX else sum(vals)
 
+    def Sendrecv(self, sendbuf, dest, recvbuf, source):
+        """
+        As MPI Sendrecv with PROC_NULL, for mpi.exchange_edges. Here collective:
+        all ranks have to call it together (exchange_edges does).
+        """
+        msgs = self._exchange((dest, np.array(sendbuf, copy=True)))
+        if source != MPI.PROC_NULL:
+            to, data = msgs[source]
+            assert to == self.rank, f"rank {source} sent to {to}, not to {self.rank}"
+            recvbuf[:] = data
 
-def run_ranks(p, fn):
+    def Barrier(self):
+        self._exchange(None)
+
+
+def run_ranks(p, fn, timeout=10):
     """Run fn(comm) on p fake ranks in parallel, returns the results by rank."""
-    shared = dict(buf=[None] * p, barrier=threading.Barrier(p, timeout=10))
+    shared = dict(buf=[None] * p, barrier=threading.Barrier(p, timeout=timeout))
     results, errors = [None] * p, []
 
     def worker(rank):

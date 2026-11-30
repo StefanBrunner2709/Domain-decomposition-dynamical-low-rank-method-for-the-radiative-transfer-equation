@@ -13,6 +13,8 @@ nx, nmu: cost per step against the grid size, fit a + b N (fixed + linear part).
 tol:     cost per step against the low rank, set by the tolerance.
 domains: serial domain decomposition, cost per additional subdomain.
 memory:  full f vs. low-rank storage, extra peak memory per phase (tracemalloc).
+eps:     rank against eps = mean free path (coeff = 1/eps), beam and tanh inflow.
+         Not a timing benchmark, dt and t_f depend on eps (see measure_eps).
 
 Pin to a core outside the MPI range (mpirun binds rank i to core i), one run at a time.
 Results: data/benchmarks/serial_<experiment>.json,
@@ -41,7 +43,11 @@ EXPERIMENTS = {
     # Nx = Nmu: the full f grows like N^2, the low-rank storage like N
     "memory": [dict(Nx=N, Nmu=N, repeat=1, trace_memory=True)
                for N in [256, 512, 1024, 2048, 4096]],
+    # Rank against eps = mean free path (coeff = 1/eps), not a timing benchmark
+    "eps": [dict(eps=e, inflow=inflow) for inflow in ["beam", "tanh"]
+            for e in [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0]],
 }
+MIN_RANK = 5  # floor of lowrank.drop_basis
 
 
 def measure(Nx, Nmu, n_domains=1, tol=1e-5, t_f=0.2, cfl=0.25, r0=5, seed=0,
@@ -91,16 +97,78 @@ def measure(Nx, Nmu, n_domains=1, tol=1e-5, t_f=0.2, cfl=0.25, r0=5, seed=0,
     return rec
 
 
+def measure_eps(eps, inflow, Nx=256, Nmu=128, tol=1e-6, cfl=0.25, r0=5, seed=0,
+                T_par=0.5, T_kin=1.0, n_snap=40, conservative=True) -> dict:
+    """
+    One run with coeff = 1/eps: speed 1/eps, scattering rate 1/eps^2, mean free
+    path eps (domain length 1), optical thickness 1/eps.
+
+    t_f = max(T_par, T_kin eps): at least T_par in the parabolic time of the diffusion
+    limit rho_t = rho_xx / 3 (independent of eps), and for large eps long enough that
+    a particle crosses the domain T_kin times at speed 1/eps.
+    dt from C.dt_eps (transport CFL and RK4 limit of the scattering).
+
+    The rank is measured independent of the min_rank floor of drop_basis: rank_eff
+    is the drop_basis criterion on the singular values of f (= those of S).
+
+    conservative: mu weights with sum 2 (C.conservative_mu). With the default weights
+    f grows like exp(t / (eps^2 (Nmu - 1))), e.g. a factor 1e13 at eps = 0.01.
+    """
+    t_f = max(T_par, T_kin * eps)
+    dt = C.dt_eps(Nx, cfl, eps)
+    n_steps = int(np.ceil(t_f / dt))
+    res = C.run_serial(Nx, 1, Nmu=Nmu, r=r0, t_f=t_f, cfl=cfl, tol=tol, seed=seed,
+                       inflow=inflow, coeffs=[1.0 / eps], dt=dt, warmup=False,
+                       conservative=conservative, snap_every=max(1, n_steps // n_snap))
+    g, lr = res.grids[0], res.lrs[0]
+    threshold = C.drop_threshold(g.Nx, g.Nmu, g.dx, g.dmu, tol)
+    steps = len(res.time) - 1
+    ranks = np.array(res.rank_hist[0])
+
+    sig_snap = [C.singular_values(f, g.dx, g.dmu) for f in res.snap_f]
+    rank_eff_hist = [C.eff_rank(s, threshold) for s in sig_snap]
+    sigma = np.linalg.svd(lr.S, compute_uv=False)
+
+    # Distance to the isotropic part (mean over mu), O(eps) in the diffusion limit
+    f = lr.full()
+    f_iso = f.mean(axis=1, keepdims=True)
+    anisotropy = float(np.linalg.norm(f - f_iso) / np.linalg.norm(f))
+
+    return dict(
+        eps=eps, inflow=inflow, Nx=Nx, Nmu=Nmu, dx=g.dx, tol=tol, cfl=cfl, r0=r0,
+        t_f=t_f, dt=dt, steps=steps, runtime=res.runtime, conservative=conservative,
+        t_step=res.runtime / steps,
+        # inflow <= 1: a larger f means the run blew up
+        finite=bool(np.isfinite(f).all() and np.abs(f).max() < 1.5),
+        rank_final=int(ranks[-1]), rank_max=int(ranks.max()),
+        rank_eff_final=C.eff_rank(sigma, threshold), rank_eff_max=max(rank_eff_hist),
+        sigma_final=sigma.tolist(), threshold=threshold,
+        snap_t=list(res.snap_t), rank_eff_hist=rank_eff_hist,
+        rank_hist_snap=[int(ranks[round(t / dt)]) if round(t / dt) < len(ranks)
+                        else int(ranks[-1]) for t in res.snap_t],
+        anisotropy=anisotropy, f_max=float(np.abs(f).max()),
+    )
+
+
 def run(name: str):
     info = C.system_info()
     C.print_system_info(info)
     records = []
     for cfg in EXPERIMENTS[name]:
-        rec = measure(**cfg)
+        if name == "eps":
+            rec = measure_eps(**cfg)
+            print(f"{rec['inflow']:5s} eps={rec['eps']:5.2f}  t_f={rec['t_f']:4.2f} "
+                  f"dt={rec['dt']:.2e} steps={rec['steps']:6d}  "
+                  f"rank_eff final/max {rec['rank_eff_final']:2d}/{rec['rank_eff_max']:2d}"
+                  f"  lr.r max {rec['rank_max']:2d}  aniso {rec['anisotropy']:.2e}  "
+                  f"{rec['runtime']:6.1f} s" + ("" if rec["finite"] else "  UNSTABLE"))
+        else:
+            rec = measure(**cfg)
+            print(f"Nx={rec['Nx']:5d} Nmu={rec['Nmu']:5d} dom={rec['n_domains']:3d} "
+                  f"tol={rec['tol']:.0e}  {rec['t_step_min'] * 1e3:8.3f} ms/step "
+                  f"(median {rec['t_step_median'] * 1e3:.3f})  "
+                  f"r_mean={rec['rank_mean']:.1f}")
         records.append(rec)
-        print(f"Nx={rec['Nx']:5d} Nmu={rec['Nmu']:5d} dom={rec['n_domains']:3d} "
-              f"tol={rec['tol']:.0e}  {rec['t_step_min'] * 1e3:8.3f} ms/step "
-              f"(median {rec['t_step_median'] * 1e3:.3f})  r_mean={rec['rank_mean']:.1f}")
         path = C.save_json(f"serial_{name}", info, records=records)  # after every one
     print(f"Saved {path}")
     plot(name)
@@ -160,7 +228,47 @@ def phase_bars(ax, records, ticklabels, xlabel):
            ylabel="time per step (ms)", title="Time per phase")
 
 
+def plot_eps():
+    """Left: rank against eps. Right: rank over time of the beam, one line per eps."""
+    records = C.load_json("serial_eps")["records"]
+    inflows = list(dict.fromkeys(r["inflow"] for r in records))
+    by = {inf: sorted((r for r in records if r["inflow"] == inf),
+                      key=lambda r: r["eps"]) for inf in inflows}
+    r0 = records[0]
+    beam = by.get("beam", by[inflows[0]])
+    # Single hue for eps: light = small eps (diffusive), dark = large eps (kinetic)
+    cmap = plt.get_cmap("Blues")
+    shade = [cmap(0.35 + 0.65 * i / max(1, len(beam) - 1)) for i in range(len(beam))]
+
+    with plt.rc_context(STYLE):
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5.5))
+
+        for k, inf in enumerate(inflows):
+            ax1.semilogx([r["eps"] for r in by[inf]], [r["rank_max"] for r in by[inf]],
+                         "o-", color=f"C{k}", label=f"{inf} inflow")
+        ax1.set(xlabel=r"$\varepsilon$ (mean free path)", ylabel="max rank",
+                ylim=(0, None), title=r"Rank vs $\varepsilon$")
+
+        for r, c in zip(beam, shade):
+            ax2.plot(np.array(r["snap_t"]) / r["t_f"], r["rank_hist_snap"], "-",
+                     color=c, lw=2, label=rf"$\varepsilon$ = {r['eps']:g}")
+        ax2.set(xlabel="$t / t_f$", ylabel="rank", ylim=(0, None),
+                title=f"Rank over time, {beam[0]['inflow']} inflow")
+
+        ax1.legend()
+        ax2.legend(fontsize=9, ncol=2)
+        for ax in (ax1, ax2):
+            ax.grid(True, which="both", alpha=0.3)
+        fig.suptitle(rf"Rank vs mean free path $\varepsilon$ ($N_x$ = {r0['Nx']}, "
+                     rf"$N_\mu$ = {r0['Nmu']}, tol {r0['tol']:.0e}, "
+                     rf"$t_f = \max(0.5, \varepsilon)$)")
+        fig.tight_layout()
+        save(fig, "serial_eps")
+
+
 def plot(name: str):
+    if name == "eps":
+        return plot_eps()
     records = C.load_json(f"serial_{name}")["records"]
     get = lambda key: [r[key] for r in records]  # noqa: E731
     r0 = records[0]

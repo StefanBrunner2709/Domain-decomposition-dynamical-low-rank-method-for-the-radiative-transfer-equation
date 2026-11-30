@@ -15,6 +15,11 @@ Self-check against serial (used by the tests):
     mpirun -n 3 python -m DLR_rt.src.d1x1.mpi 8 brute      measure, then optimal split
     mpirun -n 3 python -m DLR_rt.src.d1x1.mpi 8 balanced   the same with the bisection
     mpirun -n 3 python -m DLR_rt.src.d1x1.mpi 12 dynamic   rebalance every 5 steps
+    mpirun -n 3 python -m DLR_rt.src.d1x1.mpi 3 split      split / merge subdomains
+    mpirun -n 3 python -m DLR_rt.src.d1x1.mpi 3 split measured     (measured weights)
+
+split is not bit-identical (the decomposition changes during the run): the result
+has to be as close to serial as a run with twice the number of fixed subdomains.
 """
 import os
 
@@ -177,7 +182,7 @@ if __name__ == "__main__":
     # only the distribution of the subdomains changes.
     import sys
 
-    from DLR_rt.src.d1x1.balancer import Balancer
+    from DLR_rt.src.d1x1.balancer import Balancer, SplitBalancer
     from DLR_rt.src.d1x1.domains import integrate_serial, setup_domains
     from DLR_rt.src.d1x1.inflow import beam
     from DLR_rt.src.d1x1.partition import (
@@ -192,12 +197,19 @@ if __name__ == "__main__":
     rank, size = comm.Get_rank(), comm.Get_size()
     n_domains = int(sys.argv[1]) if len(sys.argv) > 1 else size
     mode = sys.argv[2] if len(sys.argv) > 2 else "even"
-    assert mode in ("even", "brute", "balanced", "dynamic"), f"Unknown mode {mode}"
+    assert mode in ("even", "brute", "balanced", "dynamic", "split"), \
+        f"Unknown mode {mode}"
     setup = dict(Nx=256, Nmu=64, r=5, n_domains=n_domains, seed=0)
     run = dict(t_f=0.2, dt=1e-3, tol_sing_val=1e-5, drop_tol=1e-5, snap_every=10)
     if mode != "even":
         # One-sided beam: the left subdomains need a higher rank, the cost differs
         run["inflow"] = beam
+    if mode == "split":
+        # Larger subdomains with a higher rank (tol 1e-7), else a split never pays
+        # off in the cost model: the halves pay the Nmu r^2 + r^3 part twice
+        setup.update(Nx=1024, Nmu=32)
+        run.update(t_f=0.3, dt=0.25 / 1025, tol_sing_val=1e-7, drop_tol=1e-7)
+        weights = sys.argv[3] if len(sys.argv) > 3 else "model"
 
     def run_mpi(bounds, balancer=None):
         """All ranks together with the split bounds, result on rank 0."""
@@ -217,6 +229,18 @@ if __name__ == "__main__":
         if rank == 0:
             print(f"dynamic: {bal.summary()['n_changes']} changes, {bal.n_moved} moved, "
                   f"final bounds {bal.bounds}")
+    elif mode == "split":
+        start = even_bounds(n_domains, size)
+        bal = SplitBalancer(comm, start, every=10, weights=weights,
+                            drop_tol=run["drop_tol"], min_size=8)
+        results["split"] = run_mpi(start, bal)
+        if rank == 0:
+            s = bal.summary()
+            print(f"split ({weights} weights): {s['n_splits']} splits, "
+                  f"{s['n_merges']} merges, {s['n_moved']} moved, "
+                  f"{n_domains} -> {s['n_domains']} subdomains, bounds {bal.bounds}")
+            for t, sizes, b in s["layout"]:
+                print(f"  t = {t:.3f}: sizes {sizes}, bounds {b}")
     elif mode != "even":
         # Weights from the even run, computed on rank 0 and the same on every rank
         weights = comm.bcast(measured_weights(results["even"].timings)
@@ -229,7 +253,41 @@ if __name__ == "__main__":
         ser = integrate_serial(lrs, grids, rngs, progress=False, **run)
 
         all_identical = True
+        if mode == "split":
+            res = results["split"]
+            grids2, lrs2, rngs2 = setup_domains(**{**setup, "n_domains": 2 * n_domains})
+            ser2 = integrate_serial(lrs2, grids2, rngs2, progress=False, **run)
+
+            def rel(a, b):
+                return np.linalg.norm(a - b) / np.linalg.norm(b)
+
+            d_split = rel(res.f(), ser.f())
+            d_ref = rel(ser2.f(), ser.f())  # n vs 2n fixed subdomains
+            s = res.balance
+            checks = {
+                "same grid": np.array_equal(np.concatenate([g.X for g in res.grids]),
+                                            np.concatenate([g.X for g in ser.grids])),
+                "rank history": all(len(h) == len(ser.time) for h in res.rank_hist)
+                and res.time == ser.time,
+                "snapshots": len(res.snap_f) == len(ser.snap_f)
+                and all(a.shape == b.shape for a, b in zip(res.snap_f, ser.snap_f)),
+                "bookkeeping": s["n_domains"] == res.n_domains
+                and [res.owner.count(i) for i in range(size)]
+                == np.diff(bal.bounds).tolist(),
+                "close to serial": d_split < 10 * max(d_ref, 1e-6),
+                # model weights are deterministic, the setup is made to split
+                "did split": weights != "model" or s["n_splits"] >= 1,
+            }
+            print(f"\nsplit vs serial ({n_domains} domains): rel. L2 {d_split:.1e}, "
+                  f"serial {n_domains} vs {2 * n_domains} domains: {d_ref:.1e}")
+            print(f"  busy per rank {[round(b, 3) for b in res.rank_busy]} s, "
+                  f"speedup vs serial {ser.runtime / res.runtime:.2f}")
+            for name, ok in checks.items():
+                print(f"  {name}: {ok}")
+            all_identical = all(checks.values())
         for name, res in results.items():
+            if name == "split":  # not bit-identical by design, checked above
+                continue
             identical = (np.array_equal(res.f(), ser.f())
                          and len(res.snap_f) == len(ser.snap_f)
                          and all(map(np.array_equal, res.snap_f, ser.snap_f))
@@ -243,7 +301,8 @@ if __name__ == "__main__":
             print(f"  busy per rank {[round(b, 3) for b in busy]} s, "
                   f"max / mean {max(busy) / np.mean(busy):.2f}")
         if mode != "even":
-            print(f"\n{mode} split vs even split: "
+            label = "split balancer" if mode == "split" else f"{mode} split"
+            print(f"\n{label} vs even split: "
                   f"{results['even'].runtime / results[mode].runtime:.2f}x faster")
 
         assert all_identical

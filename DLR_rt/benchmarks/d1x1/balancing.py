@@ -14,9 +14,17 @@ balanced: static. Even split vs. balanced split (partition.balanced_bounds) for
           subdomain, or the cost model with its ranks (--weights model).
 dynamic:  the split is recomputed during the run every --every steps and the
           subdomains migrate (balancer.Balancer), vs. the static even split.
+split:    also the geometry adapts (balancer.SplitBalancer): expensive subdomains
+          are split, cheap neighbours merged, vs. Balancer and the static split.
+          Not bit-identical, column 'rel. diff' to the 1-process run instead.
+          --eps sets the mean free path (coeff = 1/eps, larger eps: higher ranks),
+          t_f default max(1, eps), dt from C.dt_eps.
 
-Only the owner of a subdomain changes, so every run has to be bit-identical to the
-1-process run (column 'identical').
+    mpirun -n 8 python -m DLR_rt.benchmarks.d1x1.balancing split --Nx 2048 \
+        --Nmu 128 --n_domains 8 --eps 5 --conservative --every 50
+
+Only the owner of a subdomain changes in balanced/dynamic, so every run has to be
+bit-identical to the 1-process run (column 'identical').
 Results: data/benchmarks/dynamic_beam_Nx512_measured_n32.json, plots/bench_dynamic_...
 Clean timings: run alone, mpirun --bind-to core --map-by core ... --repeat 3
 """
@@ -43,11 +51,13 @@ from DLR_rt.src.d1x1.partition import (  # noqa: E402
 def case(args) -> dict:
     """Keyword arguments of C.run_mpi that are the same for all runs."""
     return dict(Nmu=args.Nmu, r=args.r, t_f=args.t_f, cfl=args.cfl, tol=args.tol,
-                seed=args.seed, inflow=args.inflow, repeat=args.repeat)
+                seed=args.seed, inflow=args.inflow, repeat=args.repeat,
+                eps=args.eps, conservative=args.conservative)
 
 
 def tag(args) -> str:
-    return C.tag(args.inflow, args.Nx, args.suffix, weights=args.weights,
+    eps = f"_eps{args.eps:g}" if args.eps != 1.0 else ""
+    return C.tag(args.inflow, args.Nx, eps + args.suffix, weights=args.weights,
                  n_domains=args.n_domains)
 
 
@@ -163,7 +173,69 @@ def dynamic(args, world) -> list[dict]:
     return records
 
 
-EXPERIMENTS = {"balanced": balanced, "dynamic": dynamic}
+def split(args, world) -> list[dict]:
+    """
+    Static even split vs. Balancer vs. SplitBalancer, for every p.
+
+    All variants start from the even split of n_domains, "split 1/proc" starts
+    from one subdomain per process (the balancer has to create the geometry).
+    p = 1 is the reference: Balancer runs are bit-identical to it, split runs only
+    close to it (rel. diff, the same size as the difference between two fixed
+    decompositions is expected).
+    """
+    n_domains = args.n_domains or 2 * max(args.ranks)
+    ref = C.run_mpi(1, args.Nx, n_domains, **case(args))
+    records = []
+    if ref is not None:
+        rec = C.summary(ref, 1, args.Nx, n_domains)
+        rec.update(split="even", identical=True, rel_diff=0.0)
+        records.append(rec)
+
+    split_kw = dict(mode="split", weights=args.weights, min_gain=args.min_gain,
+                    eps=args.split_tol, drop_tol=args.tol, min_size=args.min_size,
+                    merge_frac=args.merge_frac, max_domains=args.max_domains)
+    for p in [p for p in args.ranks if p > 1]:
+        variants = {"even": (n_domains, None)}
+        for e in args.every:
+            variants[f"dynamic {e}"] = (n_domains, dict(every=e, weights=args.weights,
+                                                        min_gain=args.min_gain))
+            variants[f"split {e}"] = (n_domains, dict(every=e, **split_kw))
+            if p < n_domains:
+                variants[f"split 1/proc {e}"] = (p, dict(every=e, **split_kw))
+        for name, (n0, balance) in variants.items():
+            if name.startswith("dynamic") and n0 == p:
+                continue  # one subdomain per process, nothing to move
+            res = C.run_mpi(p, args.Nx, n0, **case(args), balance=balance)
+            if res is None:
+                continue
+            rec = C.summary(res, p, args.Nx, n0)
+            rec.update(split=name, identical=C.identical(res, ref),
+                       rel_diff=C.rel_diff(res, ref))
+            records.append(rec)
+            if balance and balance.get("mode") == "split" and p == max(args.ranks):
+                fig = C.details_figure(res, f"{name} p = {p}")
+                slug = name.replace(" ", "_").replace("/", "per")
+                print(f"Saved {P.save_fig(fig, f'bench_split_{tag(args)}_p{p}_{slug}')}")
+
+    if world.Get_rank() == 0:
+        print(f"\n{'p':>3} {'variant':>18} {'ms/step':>8} {'gain':>6} {'imbalance':>10} "
+              f"{'domains':>9} {'splits':>6} {'merges':>6} {'moved':>6} "
+              f"{'rel. diff':>9} {'rebal.':>7}")
+        even = {}
+        for rec in records[1:]:
+            even.setdefault(rec["p"], rec["time_per_step"])
+            bal = rec["balancer"] or {}
+            share = max(rec["rebalance"]) / rec["runtime"] * 100 if bal else 0.0
+            print(f"{rec['p']:>3} {rec['split']:>18} {rec['time_per_step'] * 1e3:>8.2f} "
+                  f"{even[rec['p']] / rec['time_per_step']:>5.2f}x "
+                  f"{rec['imbalance']:>10.2f} "
+                  f"{rec['n_domains']:>4}->{rec['n_domains_final']:<4} "
+                  f"{bal.get('n_splits', '-'):>6} {bal.get('n_merges', '-'):>6} "
+                  f"{bal.get('n_moved', '-'):>6} {rec['rel_diff']:>9.1e} {share:>6.1f}%")
+    return records
+
+
+EXPERIMENTS = {"balanced": balanced, "dynamic": dynamic, "split": split}
 
 
 ### Plots from the records, also for older result files
@@ -235,7 +307,70 @@ def plot_dynamic(records: list[dict], name: str):
     print(f"Saved {P.save_fig(fig, f'bench_dynamic_{name}')}")
 
 
-PLOTS = {"balanced": plot_balanced, "dynamic": plot_dynamic}
+def plot_split(records: list[dict], name: str):
+    """
+    (a) speedup and (b) imbalance of all variants vs. p, (c) subdomain and process
+    boundaries over time of the first split variant at the largest p, (d) final rank
+    over x of the static split vs. that split variant.
+    """
+    t1 = records[0]["time_per_step"]
+    Nx = records[0]["Nx"]
+    variants = list(dict.fromkeys(r["split"] for r in records[1:]))
+    fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+    (ax_s, ax_i), (ax_l, ax_r) = axes
+    markers = ["o", "s", "^", "D", "v", "P"]
+    for i, v in enumerate(variants):
+        recs = [records[0]] + [r for r in records[1:] if r["split"] == v]
+        p = np.array([r["p"] for r in recs])
+        t = np.array([r["time_per_step"] for r in recs])
+        ax_s.plot(p, t1 / t, f"C{i}", marker=markers[i % 6], label=v)
+        ax_i.plot(p, [r["imbalance"] for r in recs], f"C{i}", marker=markers[i % 6],
+                  label=v)
+    p_all = sorted({r["p"] for r in records})
+    ax_s.plot(p_all, p_all, "k--", lw=1, label="ideal")
+    ax_s.set(xlabel="MPI processes $p$", ylabel="speedup vs. 1 process", xticks=p_all,
+             title=f"(a) Speedup, Nx = {Nx}, {records[0]['n_domains']} domains")
+    ax_i.axhline(1.0, color="k", ls="--", lw=1)
+    ax_i.set(xlabel="MPI processes $p$", ylabel="max busy / mean busy", xticks=p_all,
+             ylim=(0.95, None), title="(b) Measured load imbalance")
+
+    p_max = max(p_all)
+    split_recs = [r for r in records if r["p"] == p_max
+                  and (r.get("balancer") or {}).get("mode") == "split"]
+    if split_recs:
+        rec = split_recs[0]
+        layout, t_end = rec["balancer"]["layout"], rec["t_hist"][-1]
+        for k, (t0, sizes, bounds) in enumerate(layout):
+            t_next = layout[k + 1][0] if k + 1 < len(layout) else t_end
+            edges = np.cumsum(sizes)[:-1] / Nx
+            ax_l.hlines(edges, t0, t_next, color="0.6", lw=0.8)
+            proc = np.cumsum(sizes)[np.array(bounds[1:-1], dtype=int) - 1] / Nx
+            ax_l.hlines(proc, t0, t_next, color="C3", lw=2)
+        ax_l.plot([], [], color="0.6", lw=0.8, label="subdomain boundary")
+        ax_l.plot([], [], color="C3", lw=2, label="process boundary")
+        b = rec["balancer"]
+        ax_l.set(xlabel="$t$", ylabel="$x$", ylim=(0, 1), xlim=(0, t_end),
+                 title=f"(c) {rec['split']}, p = {p_max}: {b['n_splits']} splits, "
+                       f"{b['n_merges']} merges, {b['n_moved']} moves")
+        ax_l.legend(fontsize=8, loc="upper right")
+
+        static = next(r for r in records if r["p"] == p_max and r["split"] == "even")
+        for r, color, label in [(static, "C0", "even (static)"),
+                                (rec, "C3", rec["split"])]:
+            x = np.concatenate([[0], np.cumsum(r["final_sizes"])]) / Nx
+            ax_r.stairs(r["final_ranks"], x, color=color, lw=1.5, label=label)
+        ax_r.set(xlabel="$x$", ylabel="rank at $t_f$", ylim=(0, None),
+                 title="(d) Final rank per subdomain")
+        ax_r.legend(fontsize=8)
+    else:
+        ax_l.set_visible(False)
+        ax_r.set_visible(False)
+    for ax in (ax_s, ax_i):
+        ax.legend(fontsize=8)
+    print(f"Saved {P.save_fig(fig, f'bench_split_{name}')}")
+
+
+PLOTS = {"balanced": plot_balanced, "dynamic": plot_dynamic, "split": plot_split}
 
 
 def parser() -> argparse.ArgumentParser:
@@ -247,7 +382,7 @@ def parser() -> argparse.ArgumentParser:
     ps.add_argument("--Nx", type=int, default=512)
     ps.add_argument("--Nmu", type=int, default=64)
     ps.add_argument("--r", type=int, default=5, help="initial rank")
-    ps.add_argument("--t_f", type=float, default=1.0)
+    ps.add_argument("--t_f", type=float, default=None, help="default max(1, eps)")
     ps.add_argument("--cfl", type=float, default=0.25)
     ps.add_argument("--tol", type=float, default=1e-7)
     ps.add_argument("--seed", type=int, default=0)
@@ -265,6 +400,17 @@ def parser() -> argparse.ArgumentParser:
     ps.add_argument("--min_gain", type=float, default=0.05,
                     help="dynamic: migrate only if the slowest process gets this "
                          "fraction faster (hysteresis against flip-flopping)")
+    ps.add_argument("--eps", type=float, default=1.0,
+                    help="mean free path, coeff = 1/eps (larger eps: higher ranks)")
+    ps.add_argument("--conservative", action="store_true",
+                    help="mu weights with sum 2 (C.conservative_mu)")
+    ps.add_argument("--split_tol", type=float, default=0.1,
+                    help="split: tolerated imbalance (SplitBalancer eps)")
+    ps.add_argument("--min_size", type=int, default=16,
+                    help="split: minimum grid points of a subdomain after a split")
+    ps.add_argument("--merge_frac", type=float, default=0.25,
+                    help="split: merge cheap pairs below this fraction of the mean")
+    ps.add_argument("--max_domains", type=int, default=128)
     ps.add_argument("--suffix", default="",
                     help="appended to all result file names (also for 'plot')")
     return ps
@@ -272,6 +418,7 @@ def parser() -> argparse.ArgumentParser:
 
 if __name__ == "__main__":
     args = parser().parse_args()
+    args.t_f = args.t_f if args.t_f is not None else max(1.0, args.eps)
 
     if args.experiment == "plot":
         name = f"{args.plot_experiment}_{tag(args)}"

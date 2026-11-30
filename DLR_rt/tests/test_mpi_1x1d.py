@@ -2,7 +2,8 @@
 Tests for DLR_rt/src/d1x1/mpi.py.
 
 The MPI runs start mpirun with the self-check in mpi.__main__, which compares the
-gathered result with integrate_serial bit by bit.
+gathered result with integrate_serial bit by bit (split: close to serial, the
+decomposition changes during the run).
 """
 import shutil
 import subprocess
@@ -44,6 +45,8 @@ def test_neighbours():
     (3, ["8", "brute"]),      # optimal split from measured weights
     (3, ["8", "balanced"]),   # the same with the bisection
     (3, ["12", "dynamic"]),   # bad start, the balancer migrates subdomains
+    (3, ["3", "split"]),      # SplitBalancer, close to serial instead of identical
+    (3, ["3", "split", "measured"]),
 ])
 def test_mpi_matches_serial(n_ranks, args):
     out = subprocess.run(
