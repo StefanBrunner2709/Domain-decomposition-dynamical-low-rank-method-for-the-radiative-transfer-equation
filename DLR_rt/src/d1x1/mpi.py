@@ -60,7 +60,8 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
                   t_f: float, dt: float, comm=MPI.COMM_WORLD,
                   tol_sing_val: float = 1e-6, drop_tol: float = 1e-6, inflow=tanh,
                   use_neighbours: bool = True, snap_every: int | None = None,
-                  progress: bool = True, balancer=None) -> RunResult:
+                  progress: bool = True, balancer=None,
+                  busy_every: int | None = None) -> RunResult:
     """
     Integrate this rank's block of subdomains, all ranks call this together.
 
@@ -70,7 +71,24 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
     balancer: balancer.Balancer for dynamic load balancing. Every balancer.every
     steps (before the exchange) the subdomains are redistributed, together with
     their rng, timers and rank history, so the result stays bit-identical.
+
+    busy_every: length of a measurement window in steps. At the end of every
+    window the cumulative busy time of this rank (time in block_step) is stored in
+    RunResult.busy_hist, the simulation time in RunResult.busy_t. Default: the
+    update window of the balancer (balancer.every), then the window boundaries are
+    exactly the rebalance points: the sample is taken after step k * every, the
+    balancer acts at the top of the next loop iteration. Without a balancer (static
+    split) nothing is sampled unless busy_every is given; pass the same value as the
+    balanced runs to compare both on the same windows.
+
+    Why per window: rank_busy only gives the total over the whole run. A rank that
+    is overloaded in one window and underloaded in the next looks balanced in the
+    total, but it still made the others wait in every step of the overloaded window
+    (the edge exchange synchronises the ranks every step). See
+    benchmarks.d1x1.common.window_imbalance.
     """
+    if busy_every is None and balancer is not None:
+        busy_every = balancer.every
     rank = comm.Get_rank()
     lrs, grids, rngs = list(lrs), list(grids), list(rngs)
     left_nb, right_nb = neighbours(comm)
@@ -87,6 +105,7 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
     time = [t]
     rank_hist = [[lr.r] for lr in lrs]
     snap_t, snap_f = [], []
+    busy_t, busy_hist = [], []  # end time and cumulative rank_busy of every window
 
     def snapshot():
         snap_t.append(t)
@@ -122,10 +141,14 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
                        outer_left=from_left if has_left else None,
                        outer_right=from_right if has_right else None)
             rank_busy += perf_counter() - t0
-
             t += dt
             step += 1
             time.append(t)
+
+            if busy_every and step % busy_every == 0:  # end of a window
+                busy_t.append(t)
+                busy_hist.append(rank_busy)
+
             for i, lr in enumerate(lrs):
                 rank_hist[i].append(lr.r)
             if snap_every and (step % snap_every == 0 or t >= t_f):
@@ -138,6 +161,8 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
         rank_hist=rank_hist,
         timings=[tm.times for tm in timers],
         mem_peak=[tm.mem_peak for tm in timers],
+        busy_t=busy_t,
+        busy_hist=[busy_hist],
         snap_t=snap_t,
         snap_f=snap_f,
         runtime=perf_counter() - t_start,
@@ -172,6 +197,8 @@ def gather_result(comm, local: RunResult, root: int = 0) -> RunResult | None:
         rank_timings=join("rank_timings"),
         rank_busy=join("rank_busy"),
         balance=local.balance,  # the same on every rank
+        busy_t=local.busy_t,  # the same windows on every rank
+        busy_hist=join("busy_hist"),  # [rank][window]
     )
 
 

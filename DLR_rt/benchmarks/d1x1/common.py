@@ -200,6 +200,35 @@ def eff_rank(sigma: np.ndarray, threshold: float) -> int:
     return int(np.argmax(tail < threshold))
 
 
+def window_imbalance(res: RunResult) -> tuple[list[float], float]:
+    """
+    Load imbalance per measurement window, and the effective imbalance of the run.
+
+    A window is busy_every time steps of integrate_mpi, by default the update window
+    of the balancer (the steps between two rebalances), see RunResult.busy_hist.
+
+    per window k:  max over the processes of the busy time in window k
+                   / mean over the processes of the busy time in window k
+    effective:     sum_k max_p busy[p, k] / sum_k mean_p busy[p, k]
+
+    The usual imbalance (max / mean of the total busy time, summary["imbalance"])
+    can hide load that moves around: rank 0 overloaded in the first half, rank 1 in
+    the second half gives equal totals, imbalance 1. But the ranks synchronise every
+    step (edge exchange), so in each window everybody waits for that window's
+    slowest rank. The effective imbalance counts this: it is the runtime lost to
+    waiting, as a factor (1 = never waiting, up to the resolution of the windows).
+
+    Returns ([imbalance of every window], effective imbalance); ([], nan) if the run
+    has no busy_hist (busy_every not set and no balancer).
+    """
+    if not res.busy_hist or not res.busy_hist[0]:
+        return [], float("nan")
+    # cumulative busy time [rank][window] -> busy time in each window
+    B = np.diff(np.array(res.busy_hist), axis=1, prepend=0.0)
+    mx, mean = B.max(axis=0), B.mean(axis=0)
+    return (mx / mean).tolist(), float(mx.sum() / mean.sum())
+
+
 def conservative_mu(grids, lrs):
     """
     Use mu weights 2 / Nmu (sum 2) instead of grid.dmu = 2 / (Nmu - 1) (sum

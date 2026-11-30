@@ -80,6 +80,14 @@ class RunResult:
     # their timers) move between ranks, then only this is the busy time of a rank
     rank_busy: list[float] = field(default_factory=list)
     balance: dict = field(default_factory=dict)  # MPI: Balancer.summary(), if used
+    # MPI: busy time per window. A window = busy_every time steps; by default the
+    # update window of the balancer (busy_every = balancer.every), so window k is the
+    # time between rebalance k and k + 1. busy_hist[rank][k] is the cumulative time in
+    # block_step of that rank up to the end of window k (same as rank_busy, but
+    # sampled), busy_t[k] the simulation time at the end of window k. The busy time
+    # of window k alone is busy_hist[rank][k] - busy_hist[rank][k - 1].
+    busy_t: list[float] = field(default_factory=list)
+    busy_hist: list[list[float]] = field(default_factory=list)
 
     @property
     def n_domains(self) -> int:
