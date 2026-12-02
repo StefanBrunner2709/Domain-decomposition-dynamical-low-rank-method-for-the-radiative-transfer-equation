@@ -40,14 +40,14 @@ def test_run_serial_fastest_of_repeat():
 def mpi_res():
     pytest.importorskip("mpi4py")
     return C.run_mpi(1, 128, 4, **CASE, repeat=2,
-                     balance=dict(every=5, weights="model"))
+                     balance=dict(strategy="reassign", every=5))
 
 
 def test_run_mpi_p1_equals_serial(mpi_res):
     assert C.identical(mpi_res, C.run_serial(128, 4, **CASE, warmup=False))
     assert len(mpi_res.extra["runtimes"]) == 2
     assert mpi_res.owner == [0, 0, 0, 0]
-    assert mpi_res.balance["every"] == 5
+    assert mpi_res.balance["every"] == 5 and mpi_res.balance["name"] == "reassign"
 
 
 def test_run_mpi_invalid_bounds():

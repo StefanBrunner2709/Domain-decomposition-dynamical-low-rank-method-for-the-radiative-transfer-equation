@@ -135,15 +135,21 @@ for group in "${SELECTED[@]}"; do
             $STD --t_f 0.5 --inflow tanh --n_domains 32
         run balanced_tanh_Nx512_n16 $MPIRUN -n 8 $PY -m $B.balancing balanced \
             --n_domains 16
-        # Dynamic: tol 1e-8 for higher ranks, t_f 1.5 while the structure moves,
-        # 2 resp. 4 subdomains per process at p = 16
-        run dynamic_tanh_Nx2048_n32 $MPIRUN -n $NP $PY -m $B.balancing dynamic \
+        # Dynamic reassignment: tol 1e-8 for higher ranks, t_f 1.5 while the
+        # structure moves, 2 resp. 4 subdomains per process at p = 16
+        run compare_reassign_tanh_Nx2048_n32 $MPIRUN -n $NP $PY -m $B.balancing \
+            compare --strategies reassign \
             --Nx 2048 --Nmu 64 --tol 1e-8 --repeat 3 --t_f 1.5 --inflow tanh \
             --n_domains 32 --ranks 1 8 16 --every 25 100 --suffix _tf15_tol8
-        run dynamic_beam_Nx2048_n64 $MPIRUN -n $NP $PY -m $B.balancing dynamic \
+        run compare_reassign_beam_Nx2048_n64 $MPIRUN -n $NP $PY -m $B.balancing \
+            compare --strategies reassign \
             --Nx 2048 --Nmu 64 --tol 1e-8 --repeat 3 --t_f 1.5 --inflow beam \
-            --n_domains 64 --ranks 1 8 16 --every 25 100 --min_gain 0.10 \
+            --n_domains 64 --ranks 1 8 16 --every 25 100 --eps 0.10 \
             --suffix _tf15_tol8
+        # All three strategies: few large subdomains with high ranks (mfp 5)
+        run compare_all_Nx2048_n8 $MPIRUN -n 8 $PY -m $B.balancing compare \
+            --Nx 2048 --Nmu 128 --n_domains 8 --mfp 5 --conservative --every 50 \
+            --ranks 1 2 4 8
         ;;
 
     presentation)

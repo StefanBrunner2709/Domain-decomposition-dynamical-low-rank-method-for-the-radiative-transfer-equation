@@ -1,20 +1,19 @@
-"""Tests for DLR_rt/src/d1x1/partition.py."""
+"""Tests for DLR_rt/src/d1x1/balancing/partition.py."""
 import itertools
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from DLR_rt.src.d1x1.partition import (
+from DLR_rt.src.d1x1.balancing.partition import (
     _probe,
     balanced_bounds,
     balanced_bounds_brute,
     block_costs,
-    block_imbalance,
+    bounds_after_splits,
     even_bounds,
     max_block,
+    imbalance,
     measured_weights,
-    model_weights,
     owners,
     prefix_sum,
     slice_of,
@@ -71,9 +70,17 @@ def test_block_costs():
     assert max_block(np.arange(5.0), [0, 5]) == 10.0  # one rank: everything
 
 
-def test_block_imbalance():
-    assert block_imbalance(np.ones(8), even_bounds(8, 4)) == 1.0
-    assert block_imbalance(W, [0, 3, 6, 8, 10]) == pytest.approx(111 / (118 / 4))
+def test_imbalance():
+    assert imbalance(np.ones(8), even_bounds(8, 4)) == 1.0
+    assert imbalance(W, [0, 3, 6, 8, 10]) == pytest.approx(111 / (118 / 4))
+    # without bounds: of the values themselves (e.g. the load per rank)
+    assert imbalance([1, 1, 1]) == 1.0 and np.isclose(imbalance([2, 1, 1]), 1.5)
+
+
+def test_bounds_after_splits():
+    assert bounds_after_splits([0, 2, 4], [1, 3]) == [0, 3, 6]
+    assert bounds_after_splits([0, 2, 4], [0, 1]) == [0, 4, 6]
+    assert bounds_after_splits([0, 2, 4], []) == [0, 2, 4]
 
 
 ### Balanced splits
@@ -119,12 +126,6 @@ def test_brute_too_many_splits():
 
 
 ### Weights
-
-def test_model_weights():
-    grids = [SimpleNamespace(Nx=100, Nmu=28), SimpleNamespace(Nx=50, Nmu=28)]
-    w = model_weights(grids, [[2], [2, 4]])
-    assert w.tolist() == [128 * 4 + 8, np.mean([78 * 4 + 8, 78 * 16 + 64])]
-
 
 def test_measured_weights():
     timings = [{"PSI": 1.0, "F_b": 0.5}, {"PSI": 2.0}]

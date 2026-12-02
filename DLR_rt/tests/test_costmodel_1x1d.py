@@ -1,8 +1,12 @@
-"""Tests for DLR_rt/src/d1x1/costmodel.py."""
+"""Tests for DLR_rt/src/d1x1/balancing/costmodel.py."""
 import numpy as np
 
-from DLR_rt.src.d1x1.costmodel import CostModel, cost_features
-from DLR_rt.src.d1x1.rebalance_split import model_cost
+from DLR_rt.src.d1x1.balancing.costmodel import (
+    CostModel,
+    calibrate,
+    cost_features,
+    plain_cost,
+)
 
 Nmu = 64
 TRUE = np.array([8e-4, 7e-7, 4e-9, 1e-10])  # a, l, b, c in seconds
@@ -44,7 +48,7 @@ def test_fit_with_noise_predicts_within_noise():
 
 def test_fallback_and_window():
     cm = CostModel(Nmu, max_samples=10, min_samples=6)
-    assert cm.coef is None and cm(100, 7) == model_cost(100, Nmu, 7)
+    assert cm.coef is None and cm(100, 7) == plain_cost(100, Nmu, 7)
     X, y = samples(n=5)
     cm.add(X, y)
     cm.fit()
@@ -57,7 +61,7 @@ def test_fallback_and_window():
 
 def test_row_share():
     cm = CostModel(Nmu)
-    assert np.isclose(cm.row_share(100, 7), 49 / model_cost(100, Nmu, 7))  # fallback
+    assert np.isclose(cm.row_share(100, 7), 49 / plain_cost(100, Nmu, 7))  # fallback
     cm.add(*samples())
     cm.fit()
     a, lin, b, c = TRUE
@@ -66,3 +70,30 @@ def test_row_share():
     # the fixed cost is shared by all rows: one row of a big subdomain is a smaller
     # share of its cost than one row of a small one
     assert cm.row_share(32, 10) > cm.row_share(512, 10)
+
+
+def test_scale():
+    """The measured weight scaled with the model ratio, the plain model unfitted."""
+    cm = CostModel(32)
+    assert np.isclose(cm.scale(3.0, 128, 10, 64, 8),
+                      3.0 * plain_cost(64, 32, 8) / plain_cost(128, 32, 10))
+    # two halves cost more than the parent (Nmu r^2 + r^3 is paid twice)
+    left, right = (cm.scale(3.0, 128, 10, n, 10) for n in (64, 64))
+    assert 1.5 < left == right < 3.0
+
+
+def test_calibrate_uses_samples_of_all_ranks():
+    """One sample per subdomain of every rank, rank history of the last window."""
+    from types import SimpleNamespace
+
+    class Comm:  # 2 ranks that hold the same samples
+        def allgather(self, obj):
+            return [obj, obj]
+
+    subs = [SimpleNamespace(Nx=100, rank_hist=[3, 3, 5, 7]),
+            SimpleNamespace(Nx=50, rank_hist=[4, 4, 4, 4])]
+    cm = CostModel(20, min_samples=100)
+    calibrate(Comm(), cm, subs, [1.0, 0.5], n_steps=2)
+    assert cm.y == [1.0, 0.5, 1.0, 0.5]
+    assert np.allclose(cm.X[0], cost_features(100, 20, [5, 7]))
+    assert cm.coef is None  # too few samples

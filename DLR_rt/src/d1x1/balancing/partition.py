@@ -3,7 +3,7 @@ Contiguous splits of n subdomains onto p MPI ranks, no MPI in here.
 
 A split is given by its bounds of length p + 1: rank k owns the subdomains
 bounds[k]:bounds[k+1], bounds[0] = 0, bounds[-1] = n, every rank at least one.
-The weights are the cost of every subdomain, from the cost model or measured.
+The weights are the measured cost of every subdomain (busy seconds).
 
     bounds = balanced_bounds(measured_weights(res.timings), p)
     mine = slice_of(bounds, rank)
@@ -12,7 +12,6 @@ import itertools
 import math
 
 import numpy as np
-
 
 ### Splits
 
@@ -46,10 +45,19 @@ def max_block(weights, bounds: list[int]) -> float:
     return float(block_costs(weights, bounds).max())
 
 
-def block_imbalance(weights, bounds: list[int]) -> float:
-    """Max / mean of the blocks, 1 = perfectly balanced."""
-    blocks = block_costs(weights, bounds)
-    return float(blocks.max() / blocks.mean())
+def imbalance(weights, bounds: list[int] | None = None) -> float:
+    """
+    Max / mean, 1 = perfectly balanced. With bounds: of the blocks (the ranks),
+    without: of the weights themselves (e.g. already the load per rank).
+    """
+    c = np.asarray(weights, dtype=float) if bounds is None \
+        else block_costs(weights, bounds)
+    return float(c.max() / c.mean())
+
+
+def bounds_after_splits(bounds: list[int], todo) -> list[int]:
+    """Bounds in the new numbering after the subdomains todo are split into two."""
+    return [int(b + sum(g < b for g in todo)) for b in bounds]
 
 
 ### Balanced splits: smallest maximum block
@@ -134,19 +142,6 @@ def balanced_bounds_brute(weights, p: int, max_splits: int = 2_000_000) -> list[
 
 
 ### Weights
-
-def model_weights(grids, rank_hist: list[list[int]]) -> np.ndarray:
-    """
-    Cost model of one step per subdomain, (Nx + Nmu) r^2 + r^3, averaged over time.
-
-    rank_hist: [domain][step] low rank r, e.g. RunResult.rank_hist, or
-    [[lr.r] for lr in lrs] for the current ranks only.
-    The fixed cost per subdomain (Python, exchange) is not in the model.
-    """
-    return np.array([np.mean((g.Nx + g.Nmu) * np.asarray(h, float)**2
-                             + np.asarray(h, float)**3)
-                     for g, h in zip(grids, rank_hist)])
-
 
 def measured_weights(timings: list[dict]) -> np.ndarray:
     """

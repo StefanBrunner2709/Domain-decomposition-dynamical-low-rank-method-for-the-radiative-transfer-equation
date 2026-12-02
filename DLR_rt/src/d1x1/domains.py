@@ -79,7 +79,7 @@ class RunResult:
     # MPI: [rank] -> time in block_step. With dynamic balancing the subdomains (and
     # their timers) move between ranks, then only this is the busy time of a rank
     rank_busy: list[float] = field(default_factory=list)
-    balance: dict = field(default_factory=dict)  # MPI: Balancer.summary(), if used
+    balance: dict = field(default_factory=dict)  # MPI: balancer.summary(), if used
     # MPI: busy time per window. A window = busy_every time steps; by default the
     # update window of the balancer (busy_every = balancer.every), so window k is the
     # time between rebalance k and k + 1. busy_hist[rank][k] is the cumulative time in

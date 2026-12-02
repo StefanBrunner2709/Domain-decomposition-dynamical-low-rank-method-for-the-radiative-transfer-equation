@@ -53,7 +53,7 @@ def owner_matrix(history, t, n_domains: int) -> np.ndarray:
     """
     Owner process of every subdomain at the times t, shape [time][domain].
 
-    history: Balancer.history, [(t, bounds)] after every change, starts at t = 0.
+    history: the balancer's history, [(t, bounds)] after every change, starts at t = 0.
     """
     t_change = np.array([h[0] for h in history])
     idx = np.searchsorted(t_change, t, side="right") - 1
@@ -175,7 +175,7 @@ def plot_error_over_time(ax, t, curves: dict, floor: float = FLOOR):
 
 def plot_reassignment(res: RunResult, max_points: int = 400):
     """
-    Reassignment of the subdomains to the processes by the dynamic balancer.
+    Reassignment of the subdomains to the processes by the ReassignBalancer.
 
     (a) Owner of every subdomain over time, one colour per process.
     (b) Low rank r of every subdomain over time, with the process boundaries on
@@ -239,7 +239,7 @@ def plot_reassignment(res: RunResult, max_points: int = 400):
     axes[2].legend(fontsize=9)
 
     fig.suptitle(f"Dynamic load balancing: {n} subdomains on {p} processes, "
-                 f"Nx = {sum(g.Nx for g in res.grids)}, weights {bal['weights']}")
+                 f"Nx = {sum(g.Nx for g in res.grids)}, measured weights")
     fig.tight_layout()
     return fig
 

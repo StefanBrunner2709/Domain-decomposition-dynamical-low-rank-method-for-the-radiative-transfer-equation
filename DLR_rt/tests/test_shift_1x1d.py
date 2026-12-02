@@ -1,9 +1,9 @@
 """
-Tests for DLR_rt/src/d1x1/shift.py (InterfaceBalancer).
+Tests for DLR_rt/src/d1x1/balancing/shift.py (ShiftBalancer).
 
-    plan_shifts          pure function: direction, size and limits of the transfers
-    apply_shifts         on fake ranks (threads): geometry and f preserved
-    InterfaceBalancer    step with controlled busy times, and full integrate_mpi runs
+    plan_shifts      pure function: direction, size and limits of the transfers
+    apply_shifts     on fake ranks (threads): geometry and f preserved
+    ShiftBalancer    step with controlled busy times, and a full integrate_mpi run
 
 The real MPI run is the self-check `mpi.py 3 shift` in test_mpi_1x1d.
 """
@@ -14,21 +14,20 @@ import pytest
 
 pytest.importorskip("mpi4py")
 
-from DLR_rt.src.d1x1.costmodel import CostModel  # noqa: E402
+from DLR_rt.src.d1x1.balancing.shift import (  # noqa: E402
+    ShiftBalancer,
+    apply_shifts,
+    plan_shifts,
+)
 from DLR_rt.src.d1x1.domains import integrate_serial, setup_domains  # noqa: E402
 from DLR_rt.src.d1x1.inflow import beam  # noqa: E402
 from DLR_rt.src.d1x1.mpi import integrate_mpi  # noqa: E402
-from DLR_rt.src.d1x1.shift import (  # noqa: E402
-    InterfaceBalancer,
-    apply_shifts,
-    plan_shifts,
-    sizes_after_shifts,
-)
-from DLR_rt.tests.test_balancer_1x1d import run_ranks  # noqa: E402
-from DLR_rt.tests.test_rebalance_split_1x1d import (  # noqa: E402
-    domains_of,
+from DLR_rt.tests.balancing_helpers import (  # noqa: E402
     glued,
+    glued_subs,
     orthonormal,
+    run_ranks,
+    subs_of,
     synthetic,
 )
 
@@ -117,9 +116,13 @@ def test_plan_single_domain_giving_on_both_sides():
     assert 64 + rows[0] >= 16
 
 
-def test_sizes_after_shifts():
-    assert sizes_after_shifts([100, 100, 100], [0, 1, 2, 3], [10, -5]) == [90, 115, 95]
-    assert sizes_after_shifts([50, 50, 100, 100], [0, 2, 4], [20]) == [50, 30, 120, 100]
+def sizes_after(sizes, rows):
+    """Grid points per rank (one subdomain each) after the shifts."""
+    sizes = list(sizes)
+    for k, n in enumerate(rows):
+        sizes[k] -= n
+        sizes[k + 1] += n
+    return sizes
 
 
 ### apply_shifts on fake ranks
@@ -132,23 +135,21 @@ def test_apply_shifts_preserves_f(p, rows):
 
     def fn(comm):
         k = comm.Get_rank()
-        d = domains_of(lrs[k:k + 1], grids[k:k + 1])
-        return apply_shifts(comm, d, rows, drop_tol=None)
+        return apply_shifts(comm, subs_of(lrs[k:k + 1], grids[k:k + 1]), rows,
+                            drop_tol=None)
 
     out = run_ranks(p, fn)
-    f_new, X_new = glued([lr for d in out for lr in d["lrs"]],
-                         [g for d in out for g in d["grids"]])
+    subs = [s for local in out for s in local]
+    f_new, X_new = glued_subs(subs)
     f, X = glued(lrs, grids)
     assert np.array_equal(X_new, X) and np.abs(f_new - f).max() < 1e-12
-    assert [g.Nx for d in out for g in d["grids"]] == \
-        sizes_after_shifts([256] * p, list(range(p + 1)), rows)
-    for d in out:
-        assert all(len(v) == 1 for v in d.values())
-        assert d["rank_hist"][0][-1] == d["lrs"][0].r
-        assert orthonormal(d["lrs"][0], d["grids"][0])
+    assert [s.Nx for s in subs] == sizes_after([256] * p, rows)
+    assert all(len(local) == 1 for local in out)
+    for s in subs:
+        assert s.rank_hist[-1] == s.r and orthonormal(s.lr, s.grid)
 
 
-### InterfaceBalancer.step with controlled busy times
+### ShiftBalancer.step with controlled busy times
 
 def test_step_moves_rows_from_the_slow_rank():
     lrs, grids = synthetic(1024, Nmu, ranks=(5,) * 2, shared_V=True)
@@ -156,25 +157,26 @@ def test_step_moves_rows_from_the_slow_rank():
 
     def fn(comm):
         k = comm.Get_rank()
-        bal = InterfaceBalancer(comm, [0, 1, 2], every=10, drop_tol=1e-10,
-                                calibrate=False)
-        d = domains_of(lrs[k:k + 1], grids[k:k + 1])
-        d = bal.step(0, 0.0, d)  # step 0: never a rebalance
-        d["timers"][0].times["PSI"] = busy[k]  # 10 steps later
-        return bal, bal.step(10, 0.1, d)
+        bal = ShiftBalancer(comm, [0, 1, 2], every=10, drop_tol=1e-10)
+        subs = subs_of(lrs[k:k + 1], grids[k:k + 1])
+        subs = bal.step(0, 0.0, subs)  # step 0: never a rebalance
+        subs[0].timer.times["PSI"] = busy[k]  # 10 steps later
+        return bal, bal.step(10, 0.1, subs)
 
     out = run_ranks(2, fn)
     bal = out[0][0]
-    (step, t, k, s), = bal.shifts
-    assert (step, k) == (10, 0) and s > 0  # rows from rank 0 to rank 1
-    assert [d["grids"][0].Nx for _, d in out] == [512 - s, 512 + s]
+    (t, k, s), = bal.shifts
+    assert (t, k) == (0.1, 0) and s > 0  # rows from rank 0 to rank 1
+    assert [local[0].Nx for _, local in out] == [512 - s, 512 + s]
     assert bal.layout == [(0.0, [512, 512], [0, 1, 2]),
                           (0.1, [512 - s, 512 + s], [0, 1, 2])]
     assert bal.loads == [(0.1, [0.3, 0.1])] and bal.n_moved == 0
-    json.dumps(bal.summary())
+    summary = bal.summary()
+    assert summary["name"] == "shift" and summary["rows_moved"] == s
+    json.dumps(summary)
 
 
-### Full runs on fake ranks (ThreadComm has Sendrecv)
+### Full run on fake ranks (ThreadComm has Sendrecv)
 
 def test_integrate_mpi_with_shifts_close_to_serial():
     """
@@ -187,8 +189,8 @@ def test_integrate_mpi_with_shifts_close_to_serial():
     def fn(comm):
         k = comm.Get_rank()
         grids, lrs, rngs = setup_domains(Nx, Nmu, 5, 2)
-        bal = InterfaceBalancer(comm, [0, 1, 2], every=10, drop_tol=tol, min_size=8,
-                                eps=0.0)
+        bal = ShiftBalancer(comm, [0, 1, 2], every=10, drop_tol=tol, min_size=8,
+                            eps=0.0)
         res = integrate_mpi(lrs[k:k + 1], grids[k:k + 1], rngs[k:k + 1], t_f, dt,
                             comm=comm, tol_sing_val=tol, drop_tol=tol, inflow=beam,
                             progress=False, balancer=bal)
@@ -197,15 +199,14 @@ def test_integrate_mpi_with_shifts_close_to_serial():
     out = run_ranks(2, fn, timeout=120)
     res = [r for r, _ in out]
     bal = out[0][1]
-    g, l, r = setup_domains(Nx, Nmu, 5, 2)
-    ser = integrate_serial(l, g, r, t_f, dt, tol, tol, inflow=beam, progress=False)
+    grids, lrs, rngs = setup_domains(Nx, Nmu, 5, 2)
+    ser = integrate_serial(lrs, grids, rngs,
+                           t_f, dt, tol, tol, inflow=beam, progress=False)
     f, X = glued([lr for x in res for lr in x.lrs], [gg for x in res for gg in x.grids])
     assert np.array_equal(X, np.concatenate([gg.X for gg in ser.grids]))
     assert all(len(h) == len(ser.time) for x in res for h in x.rank_hist)
     assert [gg.Nx for x in res for gg in x.grids] == bal.layout[-1][1]
     assert np.linalg.norm(f - ser.f()) / np.linalg.norm(ser.f()) < 1e-3
     assert len(res[0].busy_t) == len(bal.events)  # busy windows = update windows
-    # every rebalance adds one sample per subdomain to the cost model. Whether the fit
-    # succeeds depends on the (thread-distorted) timings: without a per-row cost it
-    # falls back to the plain model, that is allowed
+    # every rebalance adds one sample per subdomain to the cost model
     assert len(bal.cost.y) == 2 * len(bal.events)

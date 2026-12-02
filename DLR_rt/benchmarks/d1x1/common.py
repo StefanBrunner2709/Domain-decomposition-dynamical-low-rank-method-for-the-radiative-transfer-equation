@@ -37,7 +37,7 @@ import numpy as np  # noqa: E402
 from DLR_rt.src.d1x1 import plotting as P  # noqa: E402
 from DLR_rt.src.d1x1.domains import RunResult, integrate_serial, setup_domains  # noqa: E402
 from DLR_rt.src.d1x1.inflow import INFLOWS  # noqa: E402
-from DLR_rt.src.d1x1.partition import even_bounds, slice_of  # noqa: E402
+from DLR_rt.src.d1x1.balancing.partition import even_bounds, slice_of  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 DATA_DIR = ROOT / "data" / "benchmarks"
@@ -251,6 +251,8 @@ def singular_values(f: np.ndarray, dx: float, dmu: float) -> np.ndarray:
 
 def cpu_mhz() -> float:
     """Current clock of the first core this process may run on."""
+    if not hasattr(os, "sched_getaffinity"):  # macOS: no affinity, no sysfs
+        return float("nan")
     cpu = min(os.sched_getaffinity(0))
     path = Path(f"/sys/devices/system/cpu/cpu{cpu}/cpufreq/scaling_cur_freq")
     try:
@@ -310,10 +312,9 @@ def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
     repeat timed runs. Collective, every rank of comm has to call it.
 
     bounds: rank k gets the subdomains bounds[k]:bounds[k+1], default even split.
-    balance: keyword arguments of Balancer (every, weights, min_gain), starts from
-    bounds, a new Balancer for every run. With mode="split" a SplitBalancer, with
-    mode="shift" an InterfaceBalancer (shift.py), the
-    other keys are its arguments (eps, drop_tol, min_size, merge_frac, ...).
+    balance: dict(strategy="reassign" | "split" | "shift", every=..., ...), the other
+    keys are the parameters of that balancer (eps, drop_tol, min_size, ...), see
+    DLR_rt.src.d1x1.balancing. Starts from bounds, a new balancer for every run.
     eps: mean free path, coeff = 1/eps on all subdomains, dt = dt_eps (dt_of for 1).
     conservative: mu weights with sum 2, see conservative_mu.
     kw go to integrate_mpi, e.g. use_neighbours or snap_every.
@@ -323,8 +324,7 @@ def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
     """
     from mpi4py import MPI
 
-    from DLR_rt.src.d1x1.balancer import Balancer, SplitBalancer
-    from DLR_rt.src.d1x1.shift import InterfaceBalancer
+    from DLR_rt.src.d1x1.balancing import make_balancer
     from DLR_rt.src.d1x1.mpi import gather_result, integrate_mpi
 
     comm = MPI.COMM_WORLD if comm is None else comm
@@ -333,8 +333,6 @@ def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
     dt = dt_of(Nx, cfl) if eps == 1.0 else dt_eps(Nx, cfl, eps)
     coeffs = None if eps == 1.0 else [1.0 / eps] * n_domains
     balance = dict(balance or {})
-    Bal = {"split": SplitBalancer, "shift": InterfaceBalancer}.get(
-        balance.pop("mode", None), Balancer)
     rank = comm.Get_rank()
     sub = comm.Split(0 if rank < p else MPI.UNDEFINED, rank)
     best = None
@@ -345,7 +343,7 @@ def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
             if conservative:
                 conservative_mu(grids, lrs)
             mine = slice_of(start, sub.Get_rank())
-            bal = Bal(sub, start, **balance) if balance else None
+            bal = make_balancer(comm=sub, bounds=start, **balance) if balance else None
             sub.Barrier()
             return integrate_mpi(lrs[mine], grids[mine], rngs[mine], t_end, dt, sub,
                                  tol, tol, inflow=INFLOWS[inflow], progress=False,

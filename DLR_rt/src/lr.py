@@ -1699,114 +1699,216 @@ def Lstep3(L, B1, grid, lr, source=None):
     return rhs
 
 
-def add_basis_functions(
-    lr, grid, F_b, tol_sing_val, dimensions="1x1d", rng=None
-):
+def _orthonormal_new_columns(B, X, w):
     """
-    Add basis functions.
+    New columns X made orthonormal to the basis B and among themselves.
 
-    Add basis functions according to the inflow condition of current subdomain 
-    and a tolarance for singular values.
-    For higher dimensional simulations set i.e. dimensions = "2x1d".
+    B is already orthonormal in the w-weighted inner product (B^T B w = I), so
+    only the few new columns are orthogonalised against it: classical
+    Gram-Schmidt twice (once loses orthogonality), then a small QR of the
+    n x r_new block instead of a QR of the whole basis. Returns the new columns
+    with the same weighting as B.
+    """
+    sw = np.sqrt(w)
+    X = np.array(X, dtype=float)
+    for _ in range(2):
+        X -= B @ (B.T @ X * w)
+    Q, _ = np.linalg.qr(X * sw, mode="reduced")
+    return Q / sw
+
+
+def _random(rng, shape):
+    """Uniform random numbers from rng, or from the global np.random if None."""
+    return rng.random(shape) if rng is not None else np.random.rand(*shape)
+
+
+def add_basis_functions_1x1d(lr, grid, F_b, tol_sing_val, rng=None):
+    """
+    Add up to 2 basis functions from the inflow (1x1d, F_b has 2 rows).
+
+    U and V are already orthonormal, only the new columns are orthogonalised
+    against them (_orthonormal_new_columns). S only gets zero padding: the old
+    QR of all columns did not change S either.
 
     Parameters
     ----------
     lr
         Current low rank structure.
     grid
-        Grid class.
+        Grid_1x1d.
     F_b
         Boundary values, relevant for adding basis functions.
     tol_sing_val
         Tolerance for singular values.
-    dimensions
-        Can be chosen "1x1d" or "2x1d".
     rng
         np.random.Generator for the random basis functions X_h. If None, the
         global np.random state is used. Give every subdomain its own generator,
         so that serial and MPI runs draw the same numbers per subdomain.
     """
-    # ToDo: Check if scaling here is correct
-    # (not checked yet because I mainly use v2 now)
+    _, sing_val, QT = np.linalg.svd(F_b, full_matrices=False)
+    sing_val *= np.sqrt(grid.dx * grid.dmu)
+    thr = tol_sing_val * np.sqrt(grid.Nx * grid.Nmu * grid.dx * grid.dmu)
+    r_b = min(int(np.sum(sing_val > thr)), grid.Nmu - grid.r)
+    if r_b == 0:
+        return lr, grid
 
-    # Compute SVD and drop singular values
-    X, sing_val, QT = np.linalg.svd(F_b, full_matrices=False)
-    if dimensions == "1x1d":
-        X /= np.sqrt(grid.dx)
-        sing_val *= np.sqrt(grid.dx * grid.dmu)
-        QT /= np.sqrt(grid.dmu)
-    elif dimensions == "2x1d":
-        X /= (np.sqrt(grid.dx) * np.sqrt(grid.dy))
-        sing_val *= np.sqrt(grid.dx * grid.dy * grid.dphi)
-        QT /= np.sqrt(grid.dphi)
+    # V: new directions from the boundary (V^T V dmu = I)
+    Q = _orthonormal_new_columns(lr.V, QT[:r_b].T / np.sqrt(grid.dmu), grid.dmu)
+    # U: random directions (U^T U dx = I)
+    X_h = _orthonormal_new_columns(lr.U, _random(rng, (grid.Nx, r_b)), grid.dx)
 
-    if dimensions == "1x1d":
-        r_b = np.sum(sing_val > tol_sing_val * np.sqrt(grid.Nx*grid.Nmu*
-                                                (grid.dx*grid.dmu)))
-    elif dimensions == "2x1d":
-        r_b = np.sum(sing_val > tol_sing_val * np.sqrt(grid.Nx*grid.Ny*grid.Nphi*
-                                                    (grid.dx*grid.dy*grid.dphi)))
-    
-    if dimensions == "1x1d" and (
-        grid.r + r_b
-    ) > grid.Nmu:  # because rank cannot be bigger than our amount of gridpoints
-        r_b = grid.Nmu - grid.r
-    elif dimensions == "2x1d" and (
-        grid.r + r_b
-    ) > grid.Nphi:  # because rank cannot be bigger than our amount of gridpoints
-        r_b = grid.Nphi - grid.r
-    Sigma = np.zeros((F_b.shape[0], r_b))
-    np.fill_diagonal(Sigma, sing_val[:r_b])
-    Q = QT.T[:, :r_b]
-
-    # Concatenate
-    if dimensions == "1x1d":
-        n_rows = grid.Nx
-    elif dimensions == "2x1d":
-        n_rows = grid.Nx * grid.Ny
-    if rng is None:
-        X_h = np.random.rand(n_rows, r_b)
-    else:
-        X_h = rng.random((n_rows, r_b))
-    lr.U = np.concatenate((lr.U, X_h), axis=1)
-    lr.V = np.concatenate((lr.V, Q), axis=1)
-    S_extended = np.zeros((grid.r + r_b, grid.r + r_b))
-    S_extended[: grid.r, : grid.r] = lr.S
-    lr.S = S_extended
-
-    # QR-decomp
-    lr.U, R_U = np.linalg.qr(lr.U, mode="reduced")
-    if dimensions == "1x1d":
-        lr.U /= np.sqrt(grid.dx)
-        R_U *= np.sqrt(grid.dx)
-    elif dimensions == "2x1d":
-        lr.U /= (np.sqrt(grid.dx) * np.sqrt(grid.dy))
-        R_U *= (np.sqrt(grid.dx) * np.sqrt(grid.dy))
-    lr.V, R_V = np.linalg.qr(lr.V, mode="reduced")
-    if dimensions == "1x1d":
-        lr.V /= np.sqrt(grid.dmu)
-        R_V *= np.sqrt(grid.dmu)
-    elif dimensions == "2x1d":
-        lr.V /= np.sqrt(grid.dphi)
-        R_V *= np.sqrt(grid.dphi)
-    lr.S = R_U @ lr.S @ R_V.T
-
+    lr.U = np.hstack((lr.U, X_h))
+    lr.V = np.hstack((lr.V, Q))
+    S = np.zeros((grid.r + r_b, grid.r + r_b))
+    S[:grid.r, :grid.r] = lr.S
+    lr.S = S
     grid.r += r_b
-
     return lr, grid
 
+
+def add_basis_functions_2x1d(lr, grid, F_b, tol_sing_val, rng=None):
+    """
+    Add basis functions from the boundary values F_b (2x1d).
+
+    The same as add_basis_functions_1x1d with the 2x1d grid: U lives on the
+    Nx * Ny space points (U^T U dx dy = I), V on the Nphi angles
+    (V^T V dphi = I). The rank is at most Nphi.
+
+    Parameters
+    ----------
+    lr
+        Current low rank structure.
+    grid
+        Grid_2x1d.
+    F_b
+        Boundary values, relevant for adding basis functions.
+    tol_sing_val
+        Tolerance for singular values.
+    rng
+        np.random.Generator for the random basis functions X_h, None uses the
+        global np.random state.
+    """
+    w_x = grid.dx * grid.dy
+    _, sing_val, QT = np.linalg.svd(F_b, full_matrices=False)
+    sing_val *= np.sqrt(w_x * grid.dphi)
+    thr = tol_sing_val * np.sqrt(grid.Nx * grid.Ny * grid.Nphi * w_x * grid.dphi)
+    r_b = min(int(np.sum(sing_val > thr)), grid.Nphi - grid.r)
+    if r_b == 0:
+        return lr, grid
+
+    # V: new directions from the boundary (V^T V dphi = I)
+    Q = _orthonormal_new_columns(lr.V, QT[:r_b].T / np.sqrt(grid.dphi), grid.dphi)
+    # U: random directions (U^T U dx dy = I)
+    X_h = _orthonormal_new_columns(lr.U, _random(rng, (grid.Nx * grid.Ny, r_b)), w_x)
+
+    lr.U = np.hstack((lr.U, X_h))
+    lr.V = np.hstack((lr.V, Q))
+    S = np.zeros((grid.r + r_b, grid.r + r_b))
+    S[:grid.r, :grid.r] = lr.S
+    lr.S = S
+    grid.r += r_b
+    return lr, grid
+
+
+def add_basis_functions(
+    lr, grid, F_b, tol_sing_val, dimensions="1x1d", rng=None
+):
+    """
+    Add basis functions according to the inflow of the current subdomain.
+
+    Dispatches to add_basis_functions_1x1d or add_basis_functions_2x1d,
+    see there. dimensions: "1x1d" or "2x1d".
+    """
+    if dimensions == "1x1d":
+        return add_basis_functions_1x1d(lr, grid, F_b, tol_sing_val, rng=rng)
+    if dimensions == "2x1d":
+        return add_basis_functions_2x1d(lr, grid, F_b, tol_sing_val, rng=rng)
+    raise ValueError(f"Unknown dimensions {dimensions}")
+
+#    # ToDo: Check if scaling here is correct
+#    # (not checked yet because I mainly use v2 now)
+#
+#    # Compute SVD and drop singular values
+#    X, sing_val, QT = np.linalg.svd(F_b, full_matrices=False)
+#    if dimensions == "1x1d":
+#        X /= np.sqrt(grid.dx)
+#        sing_val *= np.sqrt(grid.dx * grid.dmu)
+#        QT /= np.sqrt(grid.dmu)
+#    elif dimensions == "2x1d":
+#        X /= (np.sqrt(grid.dx) * np.sqrt(grid.dy))
+#        sing_val *= np.sqrt(grid.dx * grid.dy * grid.dphi)
+#        QT /= np.sqrt(grid.dphi)
+#
+#    if dimensions == "1x1d":
+#        r_b = np.sum(sing_val > tol_sing_val * np.sqrt(grid.Nx*grid.Nmu*
+#                                                (grid.dx*grid.dmu)))
+#    elif dimensions == "2x1d":
+#        r_b = np.sum(sing_val > tol_sing_val * np.sqrt(grid.Nx*grid.Ny*grid.Nphi*
+#                                                    (grid.dx*grid.dy*grid.dphi)))
+#    
+#    if dimensions == "1x1d" and (
+#        grid.r + r_b
+#    ) > grid.Nmu:  # because rank cannot be bigger than our amount of gridpoints
+#        r_b = grid.Nmu - grid.r
+#    elif dimensions == "2x1d" and (
+#        grid.r + r_b
+#    ) > grid.Nphi:  # because rank cannot be bigger than our amount of gridpoints
+#        r_b = grid.Nphi - grid.r
+#    Sigma = np.zeros((F_b.shape[0], r_b))
+#    np.fill_diagonal(Sigma, sing_val[:r_b])
+#    Q = QT.T[:, :r_b]
+#
+#    # Concatenate
+#    if dimensions == "1x1d":
+#        n_rows = grid.Nx
+#    elif dimensions == "2x1d":
+#        n_rows = grid.Nx * grid.Ny
+#    if rng is None:
+#        X_h = np.random.rand(n_rows, r_b)
+#    else:
+#        X_h = rng.random((n_rows, r_b))
+#    lr.U = np.concatenate((lr.U, X_h), axis=1)
+#    lr.V = np.concatenate((lr.V, Q), axis=1)
+#    S_extended = np.zeros((grid.r + r_b, grid.r + r_b))
+#    S_extended[: grid.r, : grid.r] = lr.S
+#    lr.S = S_extended
+#
+#    # QR-decomp
+#    lr.U, R_U = np.linalg.qr(lr.U, mode="reduced")
+#    if dimensions == "1x1d":
+#        lr.U /= np.sqrt(grid.dx)
+#        R_U *= np.sqrt(grid.dx)
+#    elif dimensions == "2x1d":
+#        lr.U /= (np.sqrt(grid.dx) * np.sqrt(grid.dy))
+#        R_U *= (np.sqrt(grid.dx) * np.sqrt(grid.dy))
+#    lr.V, R_V = np.linalg.qr(lr.V, mode="reduced")
+#    if dimensions == "1x1d":
+#        lr.V /= np.sqrt(grid.dmu)
+#        R_V *= np.sqrt(grid.dmu)
+#    elif dimensions == "2x1d":
+#        lr.V /= np.sqrt(grid.dphi)
+#        R_V *= np.sqrt(grid.dphi)
+#    lr.S = R_U @ lr.S @ R_V.T
+#
+#    grid.r += r_b
+#
+#    return lr, grid
+#
 
 def add_basis_functions_v2(
     lr, grid, tol_int, lr_1=None, lr_2=None, option = "left_right",
     lr_left = None, lr_right = None, lr_top = None, lr_bottom = None,
-    grid_1 = None, grid_2 = None
+    grid_1 = None, grid_2 = None, rng = None
 ):
     """
     Add basis functions.
 
-    Add basis functions according to the inflow condition of current subdomain 
+    Add basis functions according to the inflow condition of current subdomain
     and a tolarance for singular values.
     The truncation is done after adding basis function in V.
+    V comes orthonormal out of the SVD, so only the new U columns are
+    orthogonalised (no QR of the whole U and V). rng: np.random.Generator for
+    the new U columns, None uses the global np.random state.
 
     Parameters
     ----------
@@ -1875,34 +1977,22 @@ def add_basis_functions_v2(
     if r_t > grid.Nphi:
         r_t = grid.Nphi
 
-    # STEP 4: Truncate V_tilde and rescale back
+    # STEP 4: V_tilde is already dphi-orthonormal after the division above,
+    # no rescaling and no QR needed
     V_new = V_tilde[:, :r_t]
 
-    V_new *= np.sqrt(grid.dphi) # Rescale back
-    # Need to do that, because we are not using the singular values afterwards
-
-    # STEP 5: Extend S and U accordingly
+    # STEP 5: project S onto the new basis, new rows stay zero
     S_extended = np.zeros((r_t, r_t))
-    S_intermediate = lr.S @ lr.V.T @ V_new
-    S_extended[: grid.r, : r_t] = S_intermediate
+    S_extended[:grid.r, :] = lr.S @ (lr.V.T @ V_new * grid.dphi)
     lr.S = S_extended
-
-    X_h = np.random.rand(grid.Nx * grid.Ny, r_t - grid.r)
-    lr.U = np.concatenate((lr.U, X_h), axis=1)
-
     lr.V = V_new
 
-    # STEP 6: Orthonormalize the new basis functions and rescale
-    # Do QR decompositions
-    lr.U, R_U = np.linalg.qr(lr.U, mode="reduced")
-    lr.U /= (np.sqrt(grid.dx) * np.sqrt(grid.dy))
-    R_U *= (np.sqrt(grid.dx) * np.sqrt(grid.dy))
-
-    lr.V, R_V = np.linalg.qr(lr.V, mode="reduced")
-    lr.V /= np.sqrt(grid.dphi)
-    R_V *= np.sqrt(grid.dphi)
-
-    lr.S = R_U @ lr.S @ R_V.T
+    # STEP 6: only the new U columns, orthogonal to the old U
+    r_new = r_t - grid.r
+    if r_new > 0:
+        X_h = _random(rng, (grid.Nx * grid.Ny, r_new))
+        lr.U = np.hstack((lr.U, _orthonormal_new_columns(lr.U, X_h,
+                                                         grid.dx * grid.dy)))
 
     grid.r = r_t
     # Do I also need to add r_int variable here as in interpol code?

@@ -21,7 +21,7 @@ def res():
                            drop_tol=1e-5, inflow=beam, progress=False)
     res.owner = [0, 0, 0, 1, 1, 2, 2, 2]
     res.rank_timings = [{"exchange": 0.1}, {"exchange": 0.2}, {"exchange": 0.05}]
-    res.balance = dict(every=10, weights="model", n_changes=2, n_moved=3,
+    res.balance = dict(name="reassign", every=10, n_changes=2, n_moved=3,
                        history=HISTORY)
     return res
 

@@ -44,10 +44,9 @@ def test_neighbours():
     (2, ["5"]),               # uneven blocks 3 + 2
     (3, ["8", "brute"]),      # optimal split from measured weights
     (3, ["8", "balanced"]),   # the same with the bisection
-    (3, ["12", "dynamic"]),   # bad start, the balancer migrates subdomains
+    (3, ["12", "reassign"]),  # bad start, the balancer migrates subdomains
     (3, ["3", "split"]),      # SplitBalancer, close to serial instead of identical
-    (3, ["3", "split", "measured"]),
-    (3, ["3", "shift"]),      # InterfaceBalancer, close to serial
+    (3, ["3", "shift"]),      # ShiftBalancer, close to serial
 ])
 def test_mpi_matches_serial(n_ranks, args):
     out = subprocess.run(

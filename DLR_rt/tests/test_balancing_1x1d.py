@@ -2,8 +2,8 @@
 Tests for DLR_rt/benchmarks/d1x1/balancing.py.
 
 The experiments run in-process with p = 1 (singleton MPI, no mpirun). The plots get
-records copied to p = 2, 4. Migrations with several processes are tested by the
-mpirun self-check of mpi.py (test_mpi_1x1d, dynamic).
+records copied to p = 2, 4. Runs with several processes are tested by the mpirun
+self-check of mpi.py (test_mpi_1x1d) and the fake-rank tests of the strategies.
 """
 import matplotlib
 
@@ -16,7 +16,7 @@ from mpi4py import MPI  # noqa: E402
 from DLR_rt.benchmarks.d1x1 import balancing as B  # noqa: E402
 from DLR_rt.benchmarks.d1x1 import common as C  # noqa: E402
 from DLR_rt.src.d1x1 import plotting as P  # noqa: E402
-from DLR_rt.src.d1x1.partition import even_bounds  # noqa: E402
+from DLR_rt.src.d1x1.balancing.partition import even_bounds  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -35,25 +35,34 @@ def args_for(experiment, *extra):
 
 
 def test_tag():
-    assert B.tag(args_for("dynamic")) == "beam_Nx64_measured_n4"
-    assert B.tag(args_for("balanced", "--weights", "model", "--suffix", "_x")) \
-        == "beam_Nx64_model_n4_x"
+    assert B.tag(args_for("compare")) == "beam_Nx64_measured_n4"
+    assert B.tag(args_for("balanced", "--mfp", "5", "--suffix", "_x")) \
+        == "beam_Nx64_measured_n4_eps5_x"
 
 
-@pytest.mark.parametrize("weights", ["measured", "model"])
-def test_balanced_reference(weights):
-    records = B.balanced(args_for("balanced", "--weights", weights), MPI.COMM_WORLD)
-    (rec,) = records
+def test_balancer_kw():
+    args = args_for("compare", "--eps", "0.2", "--damping", "0.5")
+    assert B.balancer_kw(args, "reassign", 10) == dict(strategy="reassign", every=10,
+                                                      eps=0.2)
+    assert B.balancer_kw(args, "split", 10) == dict(
+        strategy="split", every=10, eps=0.2, drop_tol=1e-6, min_size=16,
+        max_domains=128)
+    assert B.balancer_kw(args_for("compare"), "shift", 5) == dict(
+        strategy="shift", every=5, drop_tol=1e-6, min_size=16, damping=0.3)
+
+
+def test_balanced_reference():
+    (rec,) = B.balanced(args_for("balanced"), MPI.COMM_WORLD)
     assert rec["split"] == "even" and rec["identical"]
     assert len(rec["weights"]) == 4 and all(w > 0 for w in rec["weights"])
 
 
-def test_dynamic_reference():
-    (rec,) = B.dynamic(args_for("dynamic"), MPI.COMM_WORLD)
-    assert rec["split"] == "even" and rec["identical"]
+def test_compare_reference():
+    (rec,) = B.compare(args_for("compare"), MPI.COMM_WORLD)
+    assert rec["split"] == "even" and rec["identical"] and rec["rel_diff"] == 0.0
 
 
-def fake_records(ref: dict, splits: list[str], balancer=None) -> list[dict]:
+def fake_records(ref: dict, splits: list[str]) -> list[dict]:
     """The 1-process record copied to p = 2, 4 for every split."""
     records = [ref]
     for p in (2, 4):
@@ -62,8 +71,12 @@ def fake_records(ref: dict, splits: list[str], balancer=None) -> list[dict]:
             rec = {**ref, "p": p, "split": split, "bounds": bounds,
                    "time_per_step": ref["time_per_step"] / p,
                    "predicted_imbalance": 1.0}
-            if split.startswith("dynamic") and balancer:
-                rec["balancer"] = {**balancer, "history": [(0.0, bounds)]}
+            if split.startswith("shift"):
+                sizes = [64 // p] * p
+                rec["balancer"] = dict(name="shift", layout=[
+                    (0.0, sizes, list(range(p + 1))),
+                    (0.01, [sizes[0] + 2, *sizes[1:-1], sizes[-1] - 2],
+                     list(range(p + 1)))])
             records.append(rec)
     return records
 
@@ -74,9 +87,9 @@ def test_plot_balanced(tmp_dirs):
     assert (tmp_dirs / "bench_balanced_x.png").exists()
 
 
-@pytest.mark.parametrize("with_balancer", [True, False])
-def test_plot_dynamic(tmp_dirs, with_balancer):
-    (ref,) = B.dynamic(args_for("dynamic"), MPI.COMM_WORLD)
-    balancer = dict(every=5, n_moved=0) if with_balancer else None
-    B.plot_dynamic(fake_records(ref, ["even", "dynamic 5"], balancer), "x")
-    assert (tmp_dirs / "bench_dynamic_x.png").exists()
+def test_plot_compare(tmp_dirs):
+    (ref,) = B.compare(args_for("compare"), MPI.COMM_WORLD)
+    B.plot_compare(fake_records(ref, ["even", "reassign 5", "split 5", "shift 5"]),
+                   "x")
+    for part in ("gain", "imbalance", "boundaries"):
+        assert (tmp_dirs / f"bench_compare_x_{part}.png").exists()

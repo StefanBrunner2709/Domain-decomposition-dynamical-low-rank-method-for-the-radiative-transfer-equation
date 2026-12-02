@@ -14,9 +14,8 @@ Self-check against serial (used by the tests):
     mpirun -n 4 python -m DLR_rt.src.d1x1.mpi 8            even split, 8 subdomains
     mpirun -n 3 python -m DLR_rt.src.d1x1.mpi 8 brute      measure, then optimal split
     mpirun -n 3 python -m DLR_rt.src.d1x1.mpi 8 balanced   the same with the bisection
-    mpirun -n 3 python -m DLR_rt.src.d1x1.mpi 12 dynamic   rebalance every 5 steps
-    mpirun -n 3 python -m DLR_rt.src.d1x1.mpi 3 split      split / merge subdomains
-    mpirun -n 3 python -m DLR_rt.src.d1x1.mpi 3 split measured     (measured weights)
+    mpirun -n 3 python -m DLR_rt.src.d1x1.mpi 12 reassign  rebalance every 5 steps
+    mpirun -n 3 python -m DLR_rt.src.d1x1.mpi 3 split      split subdomains
     mpirun -n 3 python -m DLR_rt.src.d1x1.mpi 3 shift      move the rank interfaces
 
 split and shift are not bit-identical (the decomposition changes during the run):
@@ -36,6 +35,7 @@ import numpy as np  # noqa: E402
 from mpi4py import MPI  # noqa: E402
 from tqdm import tqdm  # noqa: E402
 
+from DLR_rt.src.d1x1.balancing.state import Subdomain  # noqa: E402
 from DLR_rt.src.d1x1.domains import PhaseTimer, RunResult, block_step  # noqa: E402
 from DLR_rt.src.d1x1.inflow import tanh  # noqa: E402
 from DLR_rt.src.d1x1.lowrank import LR  # noqa: E402
@@ -70,9 +70,10 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
     Same parameters as domains.integrate_serial. Returns only this rank's
     subdomains, gather_result collects all of them on rank 0.
 
-    balancer: balancer.Balancer for dynamic load balancing. Every balancer.every
-    steps (before the exchange) the subdomains are redistributed, together with
-    their rng, timers and rank history, so the result stays bit-identical.
+    balancer: a balancer of DLR_rt.src.d1x1.balancing for dynamic load balancing.
+    Every balancer.every steps (before the exchange) it may move, split or reshape
+    the subdomains; each Subdomain carries its rng, timer and rank history along
+    (ReassignBalancer stays bit-identical to serial).
 
     busy_every: length of a measurement window in steps. At the end of every
     window the cumulative busy time of this rank (time in block_step) is stored in
@@ -92,26 +93,25 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
     if busy_every is None and balancer is not None:
         busy_every = balancer.every
     rank = comm.Get_rank()
-    lrs, grids, rngs = list(lrs), list(grids), list(rngs)
+    subs = [Subdomain(lr, g, rng, rank_hist=[lr.r])
+            for lr, g, rng in zip(lrs, grids, rngs)]
     left_nb, right_nb = neighbours(comm)
     has_left = use_neighbours and left_nb != MPI.PROC_NULL
     has_right = use_neighbours and right_nb != MPI.PROC_NULL
     from_left = np.empty(grids[0].Nmu)
     from_right = np.empty(grids[-1].Nmu)
 
-    timers = [PhaseTimer() for _ in lrs]
     rank_timer = PhaseTimer()  # exchange and rebalance of this rank
     rank_busy = 0.0  # time in block_step of this rank, whatever subdomains it has
     t = 0.0
     step = 0
     time = [t]
-    rank_hist = [[lr.r] for lr in lrs]
     snap_t, snap_f = [], []
     busy_t, busy_hist = [], []  # end time and cumulative rank_busy of every window
 
     def snapshot():
         snap_t.append(t)
-        snap_f.append(np.concatenate([lr.full() for lr in lrs], axis=0))
+        snap_f.append(np.concatenate([s.lr.full() for s in subs], axis=0))
 
     if snap_every:
         snapshot()
@@ -128,17 +128,16 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
                 # Every rank keeps a non-empty contiguous block, so the neighbour
                 # ranks and the exchange buffers (length Nmu) stay the same
                 with rank_timer("rebalance"):
-                    d = balancer.step(step, t, dict(lrs=lrs, grids=grids, rngs=rngs,
-                                                    timers=timers, rank_hist=rank_hist))
-                lrs, grids, rngs = d["lrs"], d["grids"], d["rngs"]
-                timers, rank_hist = d["timers"], d["rank_hist"]
+                    subs = balancer.step(step, t, subs)
 
+            lrs = [s.lr for s in subs]
             if use_neighbours:
                 with rank_timer("exchange"):
                     exchange_edges(comm, lrs, left_nb, right_nb, from_left, from_right)
 
             t0 = perf_counter()
-            block_step(lrs, grids, rngs, timers, t, dt, tol_sing_val, drop_tol,
+            block_step(lrs, [s.grid for s in subs], [s.rng for s in subs],
+                       [s.timer for s in subs], t, dt, tol_sing_val, drop_tol,
                        inflow, use_neighbours,
                        outer_left=from_left if has_left else None,
                        outer_right=from_right if has_right else None)
@@ -151,24 +150,25 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
                 busy_t.append(t)
                 busy_hist.append(rank_busy)
 
-            for i, lr in enumerate(lrs):
-                rank_hist[i].append(lr.r)
+            for s, lr in zip(subs, lrs):  # block_step updated lrs in place
+                s.lr = lr
+                s.rank_hist.append(lr.r)
             if snap_every and (step % snap_every == 0 or t >= t_f):
                 snapshot()
 
     return RunResult(
-        lrs=lrs,
-        grids=grids,
+        lrs=[s.lr for s in subs],
+        grids=[s.grid for s in subs],
         time=time,
-        rank_hist=rank_hist,
-        timings=[tm.times for tm in timers],
-        mem_peak=[tm.mem_peak for tm in timers],
+        rank_hist=[s.rank_hist for s in subs],
+        timings=[s.timer.times for s in subs],
+        mem_peak=[s.timer.mem_peak for s in subs],
         busy_t=busy_t,
         busy_hist=[busy_hist],
         snap_t=snap_t,
         snap_f=snap_f,
         runtime=perf_counter() - t_start,
-        owner=[rank] * len(lrs),
+        owner=[rank] * len(subs),
         rank_timings=[rank_timer.times],
         rank_busy=[rank_busy],
         balance=balancer.summary() if balancer is not None else {},
@@ -206,28 +206,28 @@ def gather_result(comm, local: RunResult, root: int = 0) -> RunResult | None:
 
 if __name__ == "__main__":
     # brute / balanced: first an even run, its busy time per subdomain gives the
-    # weights, then the same run with the balanced split. dynamic: a deliberately bad
-    # start that the balancer has to repair. All have to be bit-identical to serial,
-    # only the distribution of the subdomains changes.
+    # weights, then the same run with the balanced split. reassign: a deliberately
+    # bad start that the balancer has to repair. All of these have to be
+    # bit-identical to serial, only the owners change. split / shift change the
+    # geometry: close to serial instead.
     import sys
 
-    from DLR_rt.src.d1x1.balancer import Balancer, SplitBalancer
-    from DLR_rt.src.d1x1.shift import InterfaceBalancer
-    from DLR_rt.src.d1x1.domains import integrate_serial, setup_domains
-    from DLR_rt.src.d1x1.inflow import beam
-    from DLR_rt.src.d1x1.partition import (
+    from DLR_rt.src.d1x1.balancing import make_balancer
+    from DLR_rt.src.d1x1.balancing.partition import (
         balanced_bounds,
         balanced_bounds_brute,
         even_bounds,
         measured_weights,
         slice_of,
     )
+    from DLR_rt.src.d1x1.domains import integrate_serial, setup_domains
+    from DLR_rt.src.d1x1.inflow import beam
 
     comm = MPI.COMM_WORLD
     rank, size = comm.Get_rank(), comm.Get_size()
     n_domains = int(sys.argv[1]) if len(sys.argv) > 1 else size
     mode = sys.argv[2] if len(sys.argv) > 2 else "even"
-    assert mode in ("even", "brute", "balanced", "dynamic", "split", "shift"), \
+    assert mode in ("even", "brute", "balanced", "reassign", "split", "shift"), \
         f"Unknown mode {mode}"
     geometry = mode in ("split", "shift")  # the decomposition changes, not identical
     setup = dict(Nx=256, Nmu=64, r=5, n_domains=n_domains, seed=0)
@@ -237,10 +237,9 @@ if __name__ == "__main__":
         run["inflow"] = beam
     if geometry:
         # Larger subdomains with a higher rank (tol 1e-7), else a split never pays
-        # off in the cost model: the halves pay the Nmu r^2 + r^3 part twice
+        # off: the halves pay the fixed cost and the Nmu r^2 + r^3 part twice
         setup.update(Nx=1024, Nmu=32)
         run.update(t_f=0.3, dt=0.25 / 1025, tol_sing_val=1e-7, drop_tol=1e-7)
-        weights = sys.argv[3] if len(sys.argv) > 3 else "model"
 
     def run_mpi(bounds, balancer=None):
         """All ranks together with the split bounds, result on rank 0."""
@@ -252,51 +251,35 @@ if __name__ == "__main__":
         return gather_result(comm, local)
 
     results = {"even": run_mpi(even_bounds(n_domains, size))}
-    if mode == "dynamic":
-        # One subdomain per rank, the last gets the rest
-        start = [*range(size), n_domains]
-        bal = Balancer(comm, start, every=5, weights="measured")
-        results["dynamic"] = run_mpi(start, bal)
-        if rank == 0:
-            print(f"dynamic: {bal.summary()['n_changes']} changes, {bal.n_moved} moved, "
-                  f"final bounds {bal.bounds}")
-    elif mode == "split":
+    bal = None
+    if mode == "reassign":
+        start = [*range(size), n_domains]  # one subdomain per rank, the last the rest
+        bal = make_balancer("reassign", comm, start, every=5)
+        results[mode] = run_mpi(start, bal)
+    elif geometry:
         start = even_bounds(n_domains, size)
-        # model weights with the plain model (no calibration): deterministic
-        bal = SplitBalancer(comm, start, every=10, weights=weights,
-                            drop_tol=run["drop_tol"], min_size=8,
-                            calibrate=weights != "model")
-        results["split"] = run_mpi(start, bal)
-        if rank == 0:
-            s = bal.summary()
-            print(f"split ({weights} weights): {s['n_splits']} splits, "
-                  f"{s['n_merges']} merges, {s['n_moved']} moved, "
-                  f"{n_domains} -> {s['n_domains']} subdomains, bounds {bal.bounds}")
-            for t, sizes, b in s["layout"]:
-                print(f"  t = {t:.3f}: sizes {sizes}, bounds {b}")
-    elif mode == "shift":
-        start = even_bounds(n_domains, size)
-        bal = InterfaceBalancer(comm, start, every=10, drop_tol=run["drop_tol"],
-                                min_size=8)
-        results["shift"] = run_mpi(start, bal)
-        if rank == 0:
-            s = bal.summary()
-            print(f"shift: {s['n_shifts']} shifts, {s['rows_moved']} rows moved, "
-                  f"cost model {s['cost_coef']}")
-            for t, sizes, _ in s["layout"][:3] + s["layout"][-2:]:
-                print(f"  t = {t:.3f}: sizes {sizes}")
+        bal = make_balancer(mode, comm, start, every=10, drop_tol=run["drop_tol"],
+                            min_size=8)
+        results[mode] = run_mpi(start, bal)
     elif mode != "even":
         # Weights from the even run, computed on rank 0 and the same on every rank
         weights = comm.bcast(measured_weights(results["even"].timings)
                              if rank == 0 else None, root=0)
         split = balanced_bounds_brute if mode == "brute" else balanced_bounds
         results[mode] = run_mpi(split(weights, size))
+    if bal is not None and rank == 0:
+        s = bal.summary()
+        print(f"{mode}: {s['n_rebalances']} rebalances, {s['n_changes']} changes, "
+              f"{s['n_moved']} moved, {n_domains} -> {s['n_domains']} subdomains, "
+              f"final bounds {bal.bounds}")
+        for t, sizes, b in s["layout"][:3] + s["layout"][-2:]:
+            print(f"  t = {t:.3f}: sizes {sizes}, bounds {b}")
 
     if rank == 0:
         grids, lrs, rngs = setup_domains(**setup)
         ser = integrate_serial(lrs, grids, rngs, progress=False, **run)
 
-        all_identical = True
+        all_ok = True
         if geometry:
             res = results[mode]
             grids2, lrs2, rngs2 = setup_domains(**{**setup, "n_domains": 2 * n_domains})
@@ -305,7 +288,7 @@ if __name__ == "__main__":
             def rel(a, b):
                 return np.linalg.norm(a - b) / np.linalg.norm(b)
 
-            d_split = rel(res.f(), ser.f())
+            d_geom = rel(res.f(), ser.f())
             d_ref = rel(ser2.f(), ser.f())  # n vs 2n fixed subdomains
             s = res.balance
             checks = {
@@ -317,19 +300,17 @@ if __name__ == "__main__":
                 and all(a.shape == b.shape for a, b in zip(res.snap_f, ser.snap_f)),
                 "bookkeeping": s["n_domains"] == res.n_domains
                 and [res.owner.count(i) for i in range(size)]
-                == np.diff(bal.bounds).tolist(),
-                "close to serial": d_split < 10 * max(d_ref, 1e-6),
-                # model weights are deterministic, the setup is made to split
-                "did split": mode != "split" or weights != "model"
-                or s["n_splits"] >= 1,
+                == np.diff(bal.bounds).tolist()
+                and s["layout"][-1][1] == [g.Nx for g in res.grids],
+                "close to serial": d_geom < 10 * max(d_ref, 1e-6),
             }
-            print(f"\n{mode} vs serial ({n_domains} domains): rel. L2 {d_split:.1e}, "
+            print(f"\n{mode} vs serial ({n_domains} domains): rel. L2 {d_geom:.1e}, "
                   f"serial {n_domains} vs {2 * n_domains} domains: {d_ref:.1e}")
             print(f"  busy per rank {[round(b, 3) for b in res.rank_busy]} s, "
                   f"speedup vs serial {ser.runtime / res.runtime:.2f}")
             for name, ok in checks.items():
                 print(f"  {name}: {ok}")
-            all_identical = all(checks.values())
+            all_ok = all(checks.values())
         for name, res in results.items():
             if name in ("split", "shift"):  # not identical by design, checked above
                 continue
@@ -337,7 +318,7 @@ if __name__ == "__main__":
                          and len(res.snap_f) == len(ser.snap_f)
                          and all(map(np.array_equal, res.snap_f, ser.snap_f))
                          and res.rank_hist == ser.rank_hist)
-            all_identical = all_identical and identical
+            all_ok = all_ok and identical
             busy = res.rank_busy  # per rank, correct also if subdomains migrated
             print(f"\n{name}: {size} ranks, {n_domains} domains "
                   f"{[res.owner.count(i) for i in range(size)]}, "
@@ -346,9 +327,8 @@ if __name__ == "__main__":
             print(f"  busy per rank {[round(b, 3) for b in busy]} s, "
                   f"max / mean {max(busy) / np.mean(busy):.2f}")
         if mode != "even":
-            label = f"{mode} balancer" if geometry else f"{mode} split"
-            print(f"\n{label} vs even split: "
+            print(f"\n{mode} vs even split: "
                   f"{results['even'].runtime / results[mode].runtime:.2f}x faster")
 
-        assert all_identical
+        assert all_ok
         print("All checks passed")

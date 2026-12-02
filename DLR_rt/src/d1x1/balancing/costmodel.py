@@ -1,33 +1,36 @@
-""" 
-More effective cost model of a subdomain, calibrated from measured busy times
-
-t = a + l Nx + b (Nx + Nmu) r^2 + c r^3   (seconds per step)
 """
+Cost of one time step of a subdomain, calibrated from measured busy times.
 
+    t = a + l Nx + b (Nx + Nmu) r^2 + c r^3   (seconds per step)
+
+The balancers always balance on measured times. The model is only used to
+estimate what has not been measured yet: the children of a split (split.py) and
+the cost of one grid row (shift.py). Until it is fitted, the plain model
+(Nx + Nmu) r^2 + r^3 is used; only ratios of it matter.
+"""
 import numpy as np
 from scipy.optimize import nnls
 
-from DLR_rt.src.d1x1.rebalance_split import model_cost
+
+def plain_cost(Nx, Nmu: int, r):
+    """Plain model of one step, (Nx + Nmu) r^2 + r^3, no fixed cost."""
+    r = np.asarray(r, dtype=float)
+    return (np.asarray(Nx, dtype=float) + Nmu) * r**2 + r**3
 
 
 def cost_features(Nx: int, Nmu: int, r_hist) -> np.ndarray:
-    """
-    [1, Nx, mean (Nx+ Nmu) r^2, mean r^3] over the ranks r_hist of an intervall
-    """
+    """[1, Nx, mean (Nx + Nmu) r^2, mean r^3] over the ranks r_hist of a window."""
     r = np.asarray(r_hist, dtype=float)
     return np.array([1.0, Nx, np.mean((Nx + Nmu) * r**2), np.mean(r**3)])
 
 
 class CostModel:
-    """
-    Calibrated cost model. 
-    Before there are enough samples it falls back to the plain model
-    """
+    """Calibrated cost model, the plain model until there are enough samples."""
 
     def __init__(self, Nmu: int, max_samples: int = 2000, min_samples: int = 6):
         self.Nmu, self.max_samples, self.min_samples = Nmu, max_samples, min_samples
         self.X, self.y = [], []
-        self.coef = None  # (a, l, b, c) or None = plain model
+        self.coef = None  # (a, l, b, c), None = plain model
 
     def add(self, features, t_step):
         """Samples: rows of cost_features and the measured seconds per step."""
@@ -46,10 +49,14 @@ class CostModel:
 
     def __call__(self, Nx, r):
         if self.coef is None:
-            return model_cost(Nx, self.Nmu, r)
+            return plain_cost(Nx, self.Nmu, r)
         a, lin, b, c = self.coef
         r, Nx = np.asarray(r, dtype=float), np.asarray(Nx, dtype=float)
         return a + lin * Nx + b * (Nx + self.Nmu) * r**2 + c * r**3
+
+    def scale(self, w: float, Nx: int, r: int, Nx_new: int, r_new: int) -> float:
+        """Measured weight w of an (Nx, r) subdomain rescaled to (Nx_new, r_new)."""
+        return float(w * self(Nx_new, r_new) / self(Nx, r))
 
     def row_share(self, Nx, r) -> float:
         """Share of one grid row in the cost of a subdomain, (dt/dNx) / t."""
@@ -59,8 +66,13 @@ class CostModel:
         return float((lin + b * r**2) / self(Nx, r))
 
 
-
-if __name__ == "__main__":
-    print(cost_features(10, 20, [10,5,5,5]))
-
-
+def calibrate(comm, cost: CostModel, subs, w, n_steps: int):
+    """
+    Add the samples of the last window (busy seconds per step w of the local
+    subdomains, their Nx and rank history) of all ranks and refit. One allgather,
+    every rank gets the same samples and the same fit.
+    """
+    feats = [cost_features(s.Nx, cost.Nmu, s.rank_hist[-n_steps:]) for s in subs]
+    for f, y in comm.allgather((feats, [float(x) for x in w])):
+        cost.add(f, y)
+    cost.fit()

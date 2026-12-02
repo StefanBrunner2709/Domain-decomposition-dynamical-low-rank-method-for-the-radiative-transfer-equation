@@ -1,5 +1,5 @@
 """
-Calibrated cost model (src/d1x1/costmodel.py) vs. the plain model: how well do they
+Calibrated cost model (src/d1x1/balancing/costmodel.py) vs. the plain model: how well do they
 predict the measured time per step of a subdomain?
 
     taskset -c 20 python -m DLR_rt.benchmarks.d1x1.costmodel        run and plot
@@ -28,10 +28,13 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 from DLR_rt.src.d1x1 import plotting as P  # noqa: E402
-from DLR_rt.src.d1x1.costmodel import CostModel, cost_features  # noqa: E402
+from DLR_rt.src.d1x1.balancing.costmodel import (  # noqa: E402
+    CostModel,
+    cost_features,
+    plain_cost,
+)
 from DLR_rt.src.d1x1.domains import PhaseTimer, block_step, setup_domains  # noqa: E402
 from DLR_rt.src.d1x1.inflow import INFLOWS  # noqa: E402
-from DLR_rt.src.d1x1.rebalance_split import model_cost  # noqa: E402
 
 LAYOUTS = {"up": [32, 64, 128, 256, 512, 32], "down": [32, 512, 256, 128, 64, 32]}
 RUNS = [dict(inflow=i, eps=e, layout=lay) for i in ("beam", "tanh")
@@ -70,7 +73,7 @@ def measure(inflow: str, eps: float, layout: str, Nmu: int = 128, tol: float = 1
                     samples.append(dict(
                         i=i, Nx=g.Nx, t=t, r=float(r.mean()),
                         features=cost_features(g.Nx, Nmu, r).tolist(),
-                        plain=float(np.mean(model_cost(g.Nx, Nmu, r))),
+                        plain=float(np.mean(plain_cost(g.Nx, Nmu, r))),
                         t_step=float((busy[i] - busy0[i]) / window)))
             busy0 = busy
     return dict(inflow=inflow, eps=eps, layout=layout, sizes=sizes, Nmu=Nmu, tol=tol,
