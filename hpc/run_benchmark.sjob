@@ -1,0 +1,27 @@
+#!/bin/bash
+#SBATCH --job-name=dlr_partA
+#SBATCH --nodes=1
+#SBATCH --exclusive
+#SBATCH --time=06:00:00
+#SBATCH --output=logs/%x_%j.out
+module load openmpi/4.1.x
+conda activate dlr-rt
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+export DLR_RT_OUTPUT=$SCRATCH/dlr_rt
+run() { srun -n "$1" --cpu-bind=cores python -m DLR_rt.benchmarks.d1x1.hpc "${@:2}"; }
+A="--Nx 16384 --n_domains 96 --inflow beam --t_f 1.0"
+
+# A1 strong (+ serial reference)
+run 1 single $A
+for P in 1 2 4 8 16 32 48 96; do run $P strong $A; done
+python -m DLR_rt.benchmarks.d1x1.hpc merge strong $A
+
+# A2 balancing
+for ST in static reassign shift split; do
+  for P in 16 32 64; do run $P balance $A --strategy $ST --every 50; done
+done
+python -m DLR_rt.benchmarks.d1x1.hpc merge balance $A
+
+# A3 granularity
+for N in 32 64 128 256; do run 32 domains --Nx 16384 --n_domains $N --inflow beam; done
+python -m DLR_rt.benchmarks.d1x1.hpc merge domains --Nx 16384 --n_domains 32 --inflow beam
