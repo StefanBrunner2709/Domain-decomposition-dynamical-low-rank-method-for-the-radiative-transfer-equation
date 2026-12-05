@@ -6,7 +6,6 @@ os.environ["OPENBLAS_NUM_THREADS"] = "1"
 os.environ["MKL_NUM_THREADS"] = "1"
 
 import tracemalloc
-from pathlib import Path
 from time import perf_counter
 
 import matplotlib.pyplot as plt  
@@ -24,6 +23,8 @@ from DLR_rt.src.lr import (  # noqa: E402
     computeF_b_edges,
 )
 from DLR_rt.src.util import mem_phase_end, mem_phase_start  # noqa: E402
+
+from DLR_rt.paths import plots_dir
 
 
 def integrate(
@@ -183,8 +184,7 @@ if __name__ == "__main__":
     # Compare computeF_b_edges against the old computeF_b (runs a second simulation)
     run_edge_test = True
     # Repo root is three levels above this file, so the script works from any cwd
-    savepath = Path(__file__).resolve().parents[3] / "plots"
-    savepath.mkdir(parents=True, exist_ok=True)
+    savepath = plots_dir()
 
     grid = Grid_1x1d(Nx, Nmu, r)
     lr0 = setInitialCondition_1x1d_lr(grid)

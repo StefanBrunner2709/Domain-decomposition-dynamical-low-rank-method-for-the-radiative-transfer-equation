@@ -1,0 +1,19 @@
+# Laptop / workstation environment (MPI comes from conda-forge).
+# On the HPC use environment-hpc.yml instead.
+#
+#   conda env create -f environment.yml
+#   conda activate dlr-rt
+#   pip install --no-deps -e .
+name: dlr-rt
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy>=2.0
+  - scipy>=1.13
+  - matplotlib-base
+  - tqdm
+  - mpi4py>=4.0
+  - openmpi=4.1        # full MPI from conda-forge
+  - pytest
+  - pip

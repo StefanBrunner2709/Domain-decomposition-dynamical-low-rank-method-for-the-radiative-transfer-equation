@@ -1,3 +1,6 @@
+from contextlib import contextmanager
+from time import perf_counter
+
 
 class Profiler:
     """

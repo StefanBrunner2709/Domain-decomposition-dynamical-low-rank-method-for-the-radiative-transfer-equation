@@ -13,9 +13,11 @@ from matplotlib.cm import ScalarMappable
 from matplotlib.colors import BoundaryNorm, Normalize
 from matplotlib.ticker import MaxNLocator
 
+from DLR_rt.paths import output_root
 from DLR_rt.src.d1x1.domains import RunResult
 
-PLOTS_DIR = Path(__file__).resolve().parents[3] / "plots"
+# Only the path; the folder is created when the first figure is saved
+PLOTS_DIR = output_root() / "plots"
 FLOOR = 1e-17  # errors of exactly 0 are drawn at this value on log scales
 # Fixed colour per phase, so a phase has the same colour in every plot
 PHASES = ["PSI", "add_basis", "drop_basis", "F_b", "exchange"]

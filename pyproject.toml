@@ -9,17 +9,26 @@ description = "Dynamical low-rank solver for radiative transfer equation"
 readme = "README.md"
 license = {file = "LICENSE.txt"}
 dependencies = [
-  "numpy",
+  "numpy>=2.0",
+  "scipy>=1.13",
   "matplotlib",
   "tqdm",
-  "scipy",
-  "mpi4py",
 ]
 requires-python = ">=3.10"
 classifiers = []
 
+[project.optional-dependencies]
+# mpi4py is needed by src/d1x1/mpi.py and src/d1x1/balancing; in conda it comes
+# from conda-forge (environment*.yml), not from pip
+mpi  = ["mpi4py>=4.0"]
+test = ["pytest"]
+dev  = ["pytest", "ruff", "pyinstrument"]
+
 [project.urls]
 GitHub = "https://github.com/StefanBrunner2709/DLR-rt/"
+
+[tool.hatch.build.targets.wheel]
+packages = ["DLR_rt"]
 
 [build-system]
 requires = ["hatchling"]

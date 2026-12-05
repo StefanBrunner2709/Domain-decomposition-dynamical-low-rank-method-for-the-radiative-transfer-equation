@@ -39,8 +39,9 @@ from DLR_rt.src.d1x1.domains import RunResult, integrate_serial, setup_domains  
 from DLR_rt.src.d1x1.inflow import INFLOWS  # noqa: E402
 from DLR_rt.src.d1x1.balancing.partition import even_bounds, slice_of  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[3]
-DATA_DIR = ROOT / "data" / "benchmarks"
+from DLR_rt.paths import REPO, data_dir
+ROOT = REPO
+DATA_DIR = data_dir("benchmarks")
 
 
 ### Paths and saving

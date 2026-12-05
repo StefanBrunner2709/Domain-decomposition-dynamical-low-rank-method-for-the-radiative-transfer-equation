@@ -1,0 +1,31 @@
+# HPC environment: mpi4py from conda-forge, but linked against the cluster's MPI.
+#
+# The "external_*" build of openmpi is an empty placeholder: conda does not install
+# its own MPI, so mpi4py uses the MPI library of the loaded module (with the
+# cluster's network and srun support).
+#
+#   module load openmpi/4.1.x          # check with: module avail openmpi
+#   conda env create -f environment-hpc.yml
+#   conda activate dlr-rt
+#   pip install --no-deps -e .
+#   export DLR_RT_OUTPUT=$SCRATCH/dlr_rt    # data/ and plots/ go there
+#
+# Check that the cluster MPI is used:
+#   python -c "from mpi4py import MPI; print(MPI.Get_library_version())"
+#
+# If the cluster uses MPICH or Intel MPI instead of Open MPI, replace the openmpi
+# line with:  - mpich=4.*=external_*
+# The version must match the module (e.g. openmpi=4.1.* for openmpi/4.1.x).
+name: dlr-rt
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy>=2.0
+  - scipy>=1.13
+  - matplotlib-base
+  - tqdm
+  - mpi4py>=4.0
+  - openmpi=4.1.*=external_*
+  - pytest
+  - pip
