@@ -28,7 +28,7 @@ def setInitialCondition_1x1d_full(grid: Grid_1x1d, sigma: float = 1.0) -> np.nda
     return f0
 
 
-def setInitialCondition_1x1d_lr(grid: Grid_1x1d, sigma: float = 1.0):
+def setInitialCondition_1x1d_lr(grid: Grid_1x1d, sigma: float = 1.0, rng=None):
     """
     Set initial condition.
 
@@ -42,12 +42,20 @@ def setInitialCondition_1x1d_lr(grid: Grid_1x1d, sigma: float = 1.0):
         Grid class.
     sigma
         Standard deviation of Gaussian.
+    rng
+    Random number generator
+    np.random.Generator for the random U, V (inflow)
+    None: the global np.random is used
     """
     S = np.zeros((grid.r, grid.r))
 
     if grid.option_bc == "inflow":
-        U = np.random.rand(grid.Nx, grid.r)
-        V = np.random.rand(grid.Nmu, grid.r)
+        if rng is None:
+            U = np.random.rand(grid.Nx, grid.r)
+            V = np.random.rand(grid.Nmu, grid.r)
+        else:
+            U = rng.random((grid.Nx, grid.r))
+            V = rng.random((grid.Nmu, grid.r))
     elif grid.option_bc == "periodic":
         U = np.zeros((grid.Nx, grid.r))
         V = np.zeros((grid.Nmu, grid.r))

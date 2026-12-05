@@ -129,28 +129,83 @@ class RunResult:
         )
 
 
+
+def local_grids(Nx: int, Nmu: int, r: int, n_domains: int,
+                mine: slice = slice(None), coeffs: list[float] | None = None,
+                sizes: list[int] | None = None) -> list[Grid_1x1d]:
+    """
+    The subgrids [mine] of Grid_1x1d(Nx,Nmu, r).split_n(n_domains, ...),
+    without building the full X (Nx floats on every MPI rank)
+
+    The full X is k / (Nx + 1) k = 1..Nx (linspace without 0 ,1) so the 
+    part of subdomain i is arange(lo + 1, hi + 1) * step
+    """
+    if sizes is None:
+        assert Nx >= 2 * n_domains, "Nx must be at least 2 * n_domains"
+        q, rem = divmod(Nx, n_domains)
+        sizes = [q + 1] * rem + [q] * (n_domains - rem)
+    else:
+        assert len(sizes) == n_domains, "sizes must have length n_domains"
+        assert sum(sizes) == Nx, "sizes must sum to Nx"
+        assert min(sizes) >= 2, "Each subdomain must have at least 2 grid points"
+    coeffs = [1.0] * n_domains if coeffs is None else coeffs
+    assert len(coeffs) == n_domains, "coeffs must have length n_domains"
+
+    lo = np.concatenate(([0], np.cumsum(sizes)))
+    step = 1.0 / (Nx + 1)
+    return [Grid_1x1d(int(sizes[i]), Nmu, r,
+                      _X = np.arange(lo[i] + 1, lo[i + 1] + 1) * step,
+                      _coeff = coeffs[i])
+            for i in range(n_domains)[mine]]  # only build the own subgrids
+
+
+
+
+
 def setup_domains(Nx: int, Nmu: int, r: int, n_domains: int, seed: int = 0,
-                  coeffs: list[float] | None = None, sizes: list[int] | None = None):
+                  coeffs: list[float] | None = None, sizes: list[int] | None = None,
+                  local_ic: bool = False, mine: slice | None = None):
     """
     Split the grid, initial condition and one random generator per subdomain.
 
-    All subdomains are built, in the MPI version on every rank, so the initial
-    condition does not depend on the number of ranks.
+    The initial condition does not depend on the number of ranks.
 
     coeffs: 1/epsilon per subdomain, None is the value of the full grid.
     sizes: grid points per subdomain left to right, sum Nx, None is an even split.
+    local_ic: random U, V of subdomain i from its own generator (seed, i, 1)
+              instead of the global np.random. Subdomain i then does not depend on
+              the others, so an MPI rank can build only its own (mine).
+              False: as before, the global np.random stream.
+              The initial bases differ, but the initial condition has S = 0, so the
+              first step replaces the basis: the results are bit-identical
+              (tests/test_local_setup_1x1d.py checks this).
+    mine: build only these subdomains, e.g. slice_of(bounds, rank). Needs local_ic.
 
-    Returns grids, lrs, rngs, lists of length n_domains ordered left to right.
+    Returns grids, lrs, rngs, lists ordered left to right (only mine, if given).
     """
-    np.random.seed(seed)  # the initial condition uses the global np.random
-    grids = Grid_1x1d(Nx, Nmu, r).split_n(n_domains, _coeffs=coeffs, _sizes=sizes)
+    if mine is not None:
+        assert local_ic, ("mine needs local_ic=True: with the global np.random the "
+                          "initial condition of a subdomain depends on all to its left")
+    part = slice(None) if mine is None else mine
+    ids = range(n_domains)[part]
+
+    if local_ic:
+        grids = local_grids(Nx, Nmu, r, n_domains, part, coeffs, sizes)
+        # (seed, i, 1), not (seed, i, 0): SeedSequence pads with zeros, so
+        # (seed, i, 0) would give the same numbers as the add_basis rng (seed, i)
+        ic_rngs = [np.random.default_rng([seed, i, 1]) for i in ids]
+    else:
+        np.random.seed(seed)  # the initial condition uses the global np.random
+        grids = Grid_1x1d(Nx, Nmu, r).split_n(n_domains, _coeffs=coeffs, _sizes=sizes)
+        ic_rngs = [None] * n_domains
+
     lrs = []
-    for g in grids:
-        lr = setInitialCondition_1x1d_lr(g)
+    for g, rng in zip(grids, ic_rngs):
+        lr = setInitialCondition_1x1d_lr(g, rng=rng)
         lrs.append(LR(lr.U, lr.S, lr.V))
     # Own generator per subdomain for add_basis, so the random numbers do not depend
     # on the order in which the subdomains are updated (serial vs. MPI)
-    rngs = [np.random.default_rng([seed, i]) for i in range(n_domains)]
+    rngs = [np.random.default_rng([seed, i]) for i in ids]
     return grids, lrs, rngs
 
 

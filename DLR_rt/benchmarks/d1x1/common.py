@@ -274,7 +274,7 @@ def run_serial(Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float, cfl: fl
                sizes: list[int] | None = None,
                coeffs: list[float] | None = None,
                dt: float | None = None, conservative: bool = False,
-               repeat: int = 1, warmup: bool = True,
+               local_ic: bool = False, repeat: int = 1, warmup: bool = True,
                **kw) -> RunResult:
     """
     Serial domain decomposition (integrate_serial): warm-up, then repeat timed runs.
@@ -282,13 +282,15 @@ def run_serial(Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float, cfl: fl
     Returns the fastest run, all runtimes in .extra["runtimes"].
     coeffs: 1/eps per subdomain, None is the default 1. dt: None is dt_of(Nx, cfl).
     conservative: mu weights with sum 2, see conservative_mu (needed for small eps).
+    local_ic: initial condition from one generator per subdomain, see setup_domains
+    (same result as False for the current initial condition with S = 0).
     kw go to integrate_serial, e.g. use_neighbours or snap_every.
     """
     step = dt_of(Nx, cfl) if dt is None else dt
 
     def once():
         grids, lrs, rngs = setup_domains(Nx, Nmu, r, n_domains, seed, sizes=sizes,
-                                         coeffs=coeffs)
+                                         coeffs=coeffs, local_ic=local_ic)
         if conservative:
             conservative_mu(grids, lrs)
         return integrate_serial(lrs, grids, rngs, t_f, step, tol, tol,
@@ -306,7 +308,7 @@ def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
             cfl: float, tol: float, seed: int = 0, inflow: str = "tanh",
             sizes: list[int] | None = None, bounds: list[int] | None = None,
             balance: dict | None = None, eps: float = 1.0, conservative: bool = False,
-            repeat: int = 1, warmup: bool = True, comm=None,
+            repeat: int = 1, warmup: bool = True, comm=None, local_ic: bool = False,
             **kw) -> RunResult | None:
     """
     Run on the first p ranks of comm (default COMM_WORLD): a short warm-up, then
@@ -318,6 +320,10 @@ def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
     DLR_rt.src.d1x1.balancing. Starts from bounds, a new balancer for every run.
     eps: mean free path, coeff = 1/eps on all subdomains, dt = dt_eps (dt_of for 1).
     conservative: mu weights with sum 2, see conservative_mu.
+    local_ic: every rank builds only its own subdomains, with the initial condition
+    from one generator per subdomain (see setup_domains). Needed for large Nx. The
+    initial basis differs from local_ic=False, but with S = 0 in the initial
+    condition the first step replaces it: the results are bit-identical.
     kw go to integrate_mpi, e.g. use_neighbours or snap_every.
 
     Returns the fastest gathered RunResult on rank 0 of comm, with all runtimes and
@@ -338,15 +344,22 @@ def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
     sub = comm.Split(0 if rank < p else MPI.UNDEFINED, rank)
     best = None
     if sub != MPI.COMM_NULL:
+        mine = slice_of(start, sub.Get_rank())
+
         def once(t_end):
-            grids, lrs, rngs = setup_domains(Nx, Nmu, r, n_domains, seed, sizes=sizes,
-                                             coeffs=coeffs)
+            if local_ic:  # only the own subdomains, O(Nx / p) per rank
+                grids, lrs, rngs = setup_domains(Nx, Nmu, r, n_domains, seed,
+                                                 sizes=sizes, coeffs=coeffs,
+                                                 local_ic=True, mine=mine)
+            else:  # all subdomains on every rank, then keep the own block
+                grids, lrs, rngs = setup_domains(Nx, Nmu, r, n_domains, seed,
+                                                 sizes=sizes, coeffs=coeffs)
+                grids, lrs, rngs = grids[mine], lrs[mine], rngs[mine]
             if conservative:
-                conservative_mu(grids, lrs)
-            mine = slice_of(start, sub.Get_rank())
+                conservative_mu(grids, lrs)  # per subdomain, works on the own block
             bal = make_balancer(comm=sub, bounds=start, **balance) if balance else None
             sub.Barrier()
-            return integrate_mpi(lrs[mine], grids[mine], rngs[mine], t_end, dt, sub,
+            return integrate_mpi(lrs, grids, rngs, t_end, dt, sub,
                                  tol, tol, inflow=INFLOWS[inflow], progress=False,
                                  balancer=bal, **kw)
 
