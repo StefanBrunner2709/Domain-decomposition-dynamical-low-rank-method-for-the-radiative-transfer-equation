@@ -395,9 +395,37 @@ def rel_diff(a: RunResult, b: RunResult) -> float:
 ### Records
 
 def rank_load(res: RunResult, p: int) -> np.ndarray:
-    """Summed low rank r of each process, shape [process][time step]."""
+    """
+    Summed low rank r of each process, shape [process][time step].
+
+    MPI runs record it in every step (res.load_hist), right also when a balancer
+    moves subdomains or changes their size. Fallback for serial runs and older
+    results: the subdomain histories summed by the final owner, which is only right
+    if no subdomain changed owner or size during the run.
+    """
+    load_hist = getattr(res, "load_hist", None)
+    if load_hist:
+        assert len(load_hist) == p, f"load_hist has {len(load_hist)} processes, not {p}"
+        return np.array(load_hist)
     hist, owner = np.array(res.rank_hist), np.array(res.owner or [0] * res.n_domains)
     return np.array([hist[owner == i].sum(axis=0) for i in range(p)])
+
+
+def rank_points(res: RunResult, p: int) -> np.ndarray:
+    """
+    Grid points of each process, shape [process][time step].
+
+    Changes over time with shift and split. Fallback without res.points_hist: the
+    final sizes summed by the final owner, constant in time.
+    """
+    points_hist = getattr(res, "points_hist", None)
+    if points_hist:
+        assert len(points_hist) == p, f"points_hist has {len(points_hist)} processes"
+        return np.array(points_hist)
+    owner = np.array(res.owner or [0] * res.n_domains)
+    sizes = np.array([g.Nx for g in res.grids])
+    per_rank = [sizes[owner == i].sum() for i in range(p)]
+    return np.repeat(np.array(per_rank)[:, None], len(res.time), axis=1)
 
 
 def rank_imbalance(res: RunResult, p: int) -> np.ndarray:
@@ -463,6 +491,9 @@ def summary(res: RunResult, p: int, Nx: int, n_domains: int) -> dict:
         t_hist=res.time[::every],
         rank_imbalance=rank_imbalance(res, p)[::every].tolist(),
         rank_balance=rank_balance(res, p)[::every].tolist(),
+        # [process][sampled step], at the times t_hist
+        rank_load=rank_load(res, p)[:, ::every].tolist(),
+        rank_points=rank_points(res, p)[:, ::every].tolist(),
         runtimes=rt.tolist(),
         time_per_step_median=float(np.median(rt)) / steps,
         spread=float(rt.max() / rt.min() - 1.0),  # noise check, should be < ~5 %

@@ -84,6 +84,27 @@ def test_rank_load():
     np.testing.assert_allclose(C.rank_balance(res, 2), [0.5, 5 / 15])
 
 
+def test_rank_load_uses_recorded_history():
+    """With load_hist (MPI runs) the final owner is ignored: subdomains may move."""
+    from types import SimpleNamespace
+    # domain 1 moved from process 0 to process 1 after the first step
+    res = SimpleNamespace(rank_hist=[[5, 6], [5, 9], [5, 5]], owner=[0, 1, 1],
+                          n_domains=3, load_hist=[[10, 6], [5, 14]])
+    assert C.rank_load(res, 2).tolist() == [[10, 6], [5, 14]]
+    np.testing.assert_allclose(C.rank_balance(res, 2), [0.5, 6 / 14])
+    with pytest.raises(AssertionError):
+        C.rank_load(res, 3)  # recorded for 2 processes
+
+
+def test_rank_points():
+    from types import SimpleNamespace
+    grids = [SimpleNamespace(Nx=n) for n in (10, 20, 30)]
+    res = SimpleNamespace(owner=[0, 0, 1], grids=grids, n_domains=3, time=[0, 1, 2])
+    assert C.rank_points(res, 2).tolist() == [[30, 30, 30], [30, 30, 30]]
+    res.points_hist = [[30, 40, 45], [30, 20, 15]]  # shift moved rows to process 0
+    assert C.rank_points(res, 2).tolist() == [[30, 40, 45], [30, 20, 15]]
+
+
 def test_save_load_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(C, "DATA_DIR", tmp_path)
     path = C.save_json("strong_x", {"host": "h"}, args={"Nx": 1}, records=[{"p": 1}])

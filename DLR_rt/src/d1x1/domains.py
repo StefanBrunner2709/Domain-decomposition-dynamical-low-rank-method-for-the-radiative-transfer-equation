@@ -92,6 +92,12 @@ class RunResult:
     # of window k alone is busy_hist[rank][k] - busy_hist[rank][k - 1].
     busy_t: list[float] = field(default_factory=list)
     busy_hist: list[list[float]] = field(default_factory=list)
+    # MPI: [rank][step] summed low rank r and grid points of the subdomains this rank
+    # held in that step, starts with the initial state (same length as time). Recorded
+    # where it happens, so it stays right when a balancer moves subdomains (reassign)
+    # or changes their size (shift, split); owner is only the final owner.
+    load_hist: list[list[int]] = field(default_factory=list)
+    points_hist: list[list[int]] = field(default_factory=list)
 
     @property
     def n_domains(self) -> int:
@@ -214,43 +220,74 @@ def block_step(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
                tol_sing_val: float, drop_tol: float, inflow=tanh,
                use_neighbours: bool = True,
                outer_left: np.ndarray | None = None,
-               outer_right: np.ndarray | None = None):
+               outer_right: np.ndarray | None = None,
+               wait=None) -> None:
     """
-    One time step on a block of neighbouring subdomains, lrs is updated in place.
+    Advance a block of neighbouring subdomains by one time step (lrs is changed in
+    place).
 
-    Serial: the block is the whole domain. MPI: the part of one rank, outer_left and
-    outer_right are the edge rows received from the neighbouring ranks, None at the
-    physical boundary, where inflow(t, mu) -> (left, right) is used.
+    What is the block?
+        Serial run: all subdomains. MPI run: the subdomains of this rank.
 
-    use_neighbours=False is the negative control: every subdomain gets the physical
-    inflow on both sides, as if it were alone.
+    Where does each subdomain get its boundary values from?
+        - From the subdomain next to it in the block.
+        - At the ends of the block: from outer_left / outer_right, the rows sent by
+          the neighbouring ranks.
+        - At the physical boundary (outer_* is None): from inflow(t, mu).
+
+    use_neighbours=False: test case, every subdomain only sees the physical inflow,
+    as if it were alone.
+
+    wait: for overlapping communication and computation in MPI runs. Then
+    outer_left / outer_right are still being received when block_step starts, and
+    wait() blocks until they have arrived. Order of work:
+        1. update all subdomains that do not need the received rows
+        2. wait()
+        3. update the one or two subdomains at the rank border
+    The result is exactly the same as without wait.
     """
     n = len(lrs)
+    # Copy the edge rows of all subdomains before anything is updated. With wait the
+    # update order is not left to right, so a neighbour may already have its new
+    # values when a subdomain needs the old ones.
+    firsts = [lr.first_row() for lr in lrs]
+    lasts = [lr.last_row() for lr in lrs]
 
-    # 1) Boundary values of all subdomains from the state before the step
-    F_bs = []
-    for i in range(n):
+    def update(i):
         with timers[i]("F_b"):
             left, right = inflow(t, grids[i].MU)
             if use_neighbours:
                 if i > 0:
-                    left = lrs[i - 1].last_row()
+                    left = lasts[i - 1]
                 elif outer_left is not None:
                     left = outer_left
                 if i < n - 1:
-                    right = lrs[i + 1].first_row()
+                    right = firsts[i + 1]
                 elif outer_right is not None:
                     right = outer_right
-            F_bs.append(boundary_values(lrs[i], grids[i], left, right))
-
-    # 2) Local update, independent between the subdomains
-    for i in range(n):
+            F_b = boundary_values(lrs[i], grids[i], left, right)
         with timers[i]("add_basis"):
-            lr = add_basis(lrs[i], grids[i], F_bs[i], tol_sing_val, rngs[i])
+            lr = add_basis(lrs[i], grids[i], F_b, tol_sing_val, rngs[i])
         with timers[i]("PSI"):
-            lr = psi_step(lr, grids[i], F_bs[i], dt)
+            lr = psi_step(lr, grids[i], F_b, dt)
         with timers[i]("drop_basis"):
             lrs[i] = drop_basis(lr, grids[i], drop_tol)
+
+    # Subdomains that need a row from another rank: only these have to wait
+    halo = set()
+    if wait is not None and use_neighbours:
+        if outer_left is not None:
+            halo.add(0)
+        if outer_right is not None:
+            halo.add(n - 1)
+
+    for i in range(n):
+        if i not in halo:
+            update(i)
+    if wait is not None:
+        wait()
+    for i in sorted(halo):
+        update(i)
 
 
 def integrate_serial(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,

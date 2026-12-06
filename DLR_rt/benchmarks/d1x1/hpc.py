@@ -58,6 +58,8 @@ def merged_name(experiment: str, args) -> str:
     name = f"hpc_{experiment}_{args.inflow}_Nx{args.Nx}_n{n_domains}"
     if experiment == "balance" and args.strategy is not None:
         name += f"_{args.strategy}"
+    if getattr(args, "overlap", False):
+        name += "_overlap"
     return name + args.suffix
 
 
@@ -99,7 +101,8 @@ def balance_kw(args) -> dict | None:
 def run_one(experiment: str, args, world):
     p = world.Get_size()
     kw = dict(Nmu=args.Nmu, r=args.r, t_f=args.t_f, cfl=args.cfl, tol=args.tol,
-              seed=args.seed, inflow=args.inflow, repeat=args.repeat, local_ic=True)
+              seed=args.seed, inflow=args.inflow, repeat=args.repeat, local_ic=True,
+              overlap=args.overlap)
     Nx, n_domains, extra = args.Nx, args.n_domains, {}
 
     if experiment == "single":
@@ -122,6 +125,7 @@ def run_one(experiment: str, args, world):
         return
     rec = C.summary(res, p, Nx, n_domains)
     rec.update(fingerprint=fingerprint(res), strategy=args.strategy,
+               overlap=args.overlap,
                ranks_end=[h[-1] for h in res.rank_hist])
     C.print_table([rec])
     path = C.save_json(run_name(experiment, args, p), info, args=vars(args),
@@ -201,8 +205,8 @@ def merge_balance(args):
         axes[0].plot(p, [rec["runtime"] for rec in recs], f"C{i}o-", label=strategy)
         axes[1].plot(p, [rec["imbalance_eff"] for rec in recs], f"C{i}o-",
                      label=strategy)
-        # Measured busy time per window at the largest p. Not rank_balance: that
-        # uses the final owner and sizes for the whole run, wrong with a balancer
+        # Measured busy time per window at the largest p (rank_balance, from the
+        # recorded load_hist, only counts r and not the real cost)
         last = recs[-1]
         axes[2].step(last["busy_t"], last["imbalance_windows"], f"C{i}", lw=2,
                      where="post", label=f"{strategy} (p = {last['p']})")
@@ -251,6 +255,8 @@ def parser() -> argparse.ArgumentParser:
     ps.add_argument("--every", type=int, default=50,
                     help="balance: rebalance / busy-time window in steps")
     ps.add_argument("--suffix", default="", help="appended to all file names")
+    ps.add_argument("--overlap", action="store_true",
+                    help="non-blocking edge exchange, overlapped with computation")
     return ps
 
 

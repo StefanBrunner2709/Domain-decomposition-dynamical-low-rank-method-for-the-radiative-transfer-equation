@@ -58,12 +58,30 @@ def exchange_edges(comm, lrs: list[LR], left_nb, right_nb,
                   source=right_nb)
 
 
+def post_edges(comm, lrs: list[LR], left_nb, right_nb,
+               from_left: np.ndarray, from_right: np.ndarray):
+    """
+    Like exchange_edges, but only starts the exchange and returns at once.
+
+    Returns (requests, send buffers). from_left / from_right are filled only after
+    MPI.Request.Waitall(requests); the send buffers must stay alive until then.
+    Tag 0: row travelling to the right, tag 1: row travelling to the left.
+    """
+    send_right, send_left = lrs[-1].last_row(), lrs[0].first_row()
+    reqs = [comm.Irecv(from_left, source=left_nb, tag=0),
+            comm.Irecv(from_right, source=right_nb, tag=1),
+            comm.Isend(send_right, dest=right_nb, tag=0),
+            comm.Isend(send_left, dest=left_nb, tag=1)]
+    return reqs, (send_left, send_right)
+
+
 def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
                   t_f: float, dt: float, comm=MPI.COMM_WORLD,
                   tol_sing_val: float = 1e-6, drop_tol: float = 1e-6, inflow=tanh,
                   use_neighbours: bool = True, snap_every: int | None = None,
                   progress: bool = True, balancer=None,
-                  busy_every: int | None = None) -> RunResult:
+                  busy_every: int | None = None,
+                  overlap: bool = False) -> RunResult:
     """
     Integrate this rank's block of subdomains, all ranks call this together.
 
@@ -89,6 +107,12 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
     total, but it still made the others wait in every step of the overloaded window
     (the edge exchange synchronises the ranks every step). See
     benchmarks.d1x1.common.window_imbalance.
+
+    overlap: send the edge rows in the background (Isend / Irecv) and compute the
+    subdomains in the middle of the block meanwhile; only the subdomains at a rank
+    border wait for the rows. Same result as overlap=False, bit for bit. Only helps
+    with 3 or more subdomains per rank, otherwise there is nothing to compute while
+    waiting. The waiting time counts as "exchange", not as busy time.
     """
     if busy_every is None and balancer is not None:
         busy_every = balancer.every
@@ -108,6 +132,15 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
     time = [t]
     snap_t, snap_f = [], []
     busy_t, busy_hist = [], []  # end time and cumulative rank_busy of every window
+
+    # Load of this rank in every step: summed r and grid points of the subdomains it
+    # held, recorded here because the balancer may move or reshape them later
+    def record_load():
+        load_hist.append(sum(s.lr.r for s in subs))
+        points_hist.append(sum(s.grid.Nx for s in subs))
+
+    load_hist, points_hist = [], []
+    record_load()  # initial state, like rank_hist and time
 
     def snapshot():
         snap_t.append(t)
@@ -131,7 +164,21 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
                     subs = balancer.step(step, t, subs)
 
             lrs = [s.lr for s in subs]
-            if use_neighbours:
+            wait = None
+            waited = 0.0  # time spent in wait() inside block_step, not busy time
+            if use_neighbours and overlap:
+                # _send_bufs: keep the sent rows alive until Waitall
+                with rank_timer("exchange"):
+                    reqs, _send_bufs = post_edges(comm, lrs, left_nb, right_nb,
+                                                  from_left, from_right)
+
+                def wait(reqs=reqs):
+                    nonlocal waited
+                    t1 = perf_counter()
+                    with rank_timer("exchange"):
+                        MPI.Request.Waitall(reqs)
+                    waited += perf_counter() - t1
+            elif use_neighbours:
                 with rank_timer("exchange"):
                     exchange_edges(comm, lrs, left_nb, right_nb, from_left, from_right)
 
@@ -140,8 +187,9 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
                        [s.timer for s in subs], t, dt, tol_sing_val, drop_tol,
                        inflow, use_neighbours,
                        outer_left=from_left if has_left else None,
-                       outer_right=from_right if has_right else None)
-            rank_busy += perf_counter() - t0
+                       outer_right=from_right if has_right else None,
+                       wait=wait)
+            rank_busy += perf_counter() - t0 - waited
             t += dt
             step += 1
             time.append(t)
@@ -153,6 +201,7 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
             for s, lr in zip(subs, lrs):  # block_step updated lrs in place
                 s.lr = lr
                 s.rank_hist.append(lr.r)
+            record_load()  # the subdomains this rank computed in this step
             if snap_every and (step % snap_every == 0 or t >= t_f):
                 snapshot()
 
@@ -172,6 +221,8 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
         rank_timings=[rank_timer.times],
         rank_busy=[rank_busy],
         balance=balancer.summary() if balancer is not None else {},
+        load_hist=[load_hist],
+        points_hist=[points_hist],
     )
 
 
@@ -201,6 +252,8 @@ def gather_result(comm, local: RunResult, root: int = 0) -> RunResult | None:
         balance=local.balance,  # the same on every rank
         busy_t=local.busy_t,  # the same windows on every rank
         busy_hist=join("busy_hist"),  # [rank][window]
+        load_hist=join("load_hist"),  # [rank][step]
+        points_hist=join("points_hist"),  # [rank][step]
     )
 
 
@@ -241,19 +294,26 @@ if __name__ == "__main__":
         setup.update(Nx=1024, Nmu=32)
         run.update(t_f=0.3, dt=0.25 / 1025, tol_sing_val=1e-7, drop_tol=1e-7)
 
-    def run_mpi(bounds, balancer=None):
+    def run_mpi(bounds, balancer=None, overlap=False):
         """All ranks together with the split bounds, result on rank 0."""
         grids, lrs, rngs = setup_domains(**setup)
         mine = slice_of(bounds, rank)
         comm.Barrier()
         local = integrate_mpi(lrs[mine], grids[mine], rngs[mine], comm=comm,
-                              progress=False, balancer=balancer, **run)
+                              progress=False, balancer=balancer, overlap=overlap,
+                              **run)
         return gather_result(comm, local)
 
     results = {"even": run_mpi(even_bounds(n_domains, size))}
+    if mode == "even":
+        # Non-blocking exchange: has to be bit-identical as well
+        results["even overlap"] = run_mpi(even_bounds(n_domains, size), overlap=True)
     bal = None
     if mode == "reassign":
         start = [*range(size), n_domains]  # one subdomain per rank, the last the rest
+        # Overlap while subdomains move between the ranks, with its own balancer
+        results["reassign overlap"] = run_mpi(
+            start, make_balancer("reassign", comm, start, every=5), overlap=True)
         bal = make_balancer("reassign", comm, start, every=5)
         results[mode] = run_mpi(start, bal)
     elif geometry:

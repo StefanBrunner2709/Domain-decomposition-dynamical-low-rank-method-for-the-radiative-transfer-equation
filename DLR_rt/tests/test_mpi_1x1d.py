@@ -57,3 +57,15 @@ def test_mpi_matches_serial(n_ranks, args):
     )
     assert out.returncode == 0, out.stdout + out.stderr
     assert "All checks passed" in out.stdout
+
+
+@pytest.mark.skipif(MPIRUN is None, reason="mpirun not found")
+def test_load_history_with_balancers():
+    """Per-process load recorded in every step, right with reassign/shift/split."""
+    out = subprocess.run(
+        [MPIRUN, "-n", "3", sys.executable, "-m", "DLR_rt.tests.mpi_load_hist_check"],
+        capture_output=True, text=True, timeout=600,
+        cwd=Path(__file__).resolve().parents[2],
+    )
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "All checks passed" in out.stdout
