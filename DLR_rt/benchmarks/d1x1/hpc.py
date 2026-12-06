@@ -23,8 +23,9 @@ domains: fixed p, one launch per n_domains (granularity).
 balance: fixed Nx and n_domains, --strategy static | reassign | split | shift.
          The static runs sample the busy time on the same windows (--every).
 
-Files: data/benchmarks/hpc_<experiment>_<inflow>_Nx<Nx>_n<n_domains>[_<strategy>]
-_p<p>.json, merged without _p<p> (balance: one file for all strategies and p).
+Files: data/benchmarks/hpc_<experiment>_<inflow>_Nx<Nx>_n<n_domains>[_overlap]
+[_<strategy>]<suffix>_p<p>.json, merged without _p<p> (balance: one file for all
+strategies and p). merge takes only the runs with the same --overlap and --suffix.
 All runs use local_ic: every rank builds only its own subdomains.
 """
 from DLR_rt.benchmarks.d1x1 import common as C  # first, sets the BLAS threads
@@ -52,14 +53,21 @@ def run_name(experiment: str, args, p: int) -> str:
     return f"{merged_name(experiment, args)}_p{p:03d}"
 
 
-def merged_name(experiment: str, args) -> str:
-    """File name of the merged experiment, e.g. 'hpc_strong_beam_Nx16384_n96'."""
+def merged_name(experiment: str, args, strategy: str | None = None) -> str:
+    """
+    File name of the merged experiment, e.g. 'hpc_strong_beam_Nx16384_n96'.
+
+    Fixed order: hpc_<experiment>_<inflow>_Nx<Nx>_n<n>[_overlap][_<strategy>]<suffix>,
+    so the run files of one balance case differ only in the strategy and p.
+    strategy overrides args.strategy, "*" gives the glob over all strategies.
+    """
     n_domains = 1 if experiment == "single" else args.n_domains
     name = f"hpc_{experiment}_{args.inflow}_Nx{args.Nx}_n{n_domains}"
-    if experiment == "balance" and args.strategy is not None:
-        name += f"_{args.strategy}"
     if getattr(args, "overlap", False):
         name += "_overlap"
+    strategy = strategy or getattr(args, "strategy", None)
+    if experiment == "balance" and strategy is not None:
+        name += f"_{strategy}"
     return name + args.suffix
 
 
@@ -135,10 +143,21 @@ def run_one(experiment: str, args, world):
 
 ### Merge, no MPI needed
 
-def load_runs(pattern: str) -> list[dict]:
-    """All single-run files matching data/benchmarks/<pattern>.json."""
-    runs = [C.load_json(path.stem) for path in sorted(C.DATA_DIR.glob(f"{pattern}.json"))]
-    assert runs, f"No files {C.DATA_DIR / pattern}.json"
+def load_runs(pattern: str, args) -> list[dict]:
+    """
+    All single-run files matching data/benchmarks/<pattern>.json that were run with
+    the same --overlap and --suffix as args.
+
+    The glob alone is not enough: '*' also matches '_overlap' or a suffix, e.g.
+    '..._n96_*_p*' matches '..._n96_overlap_reassign_p016' as well. Files from before
+    --overlap existed count as overlap = False.
+    """
+    paths = sorted(C.DATA_DIR.glob(f"{pattern}.json"))
+    runs = [run for run in (C.load_json(path.stem) for path in paths)
+            if run["args"].get("overlap", False) == args.overlap
+            and run["args"].get("suffix", "") == args.suffix]
+    assert runs, (f"No files {C.DATA_DIR / pattern}.json with overlap = "
+                  f"{args.overlap}, suffix = '{args.suffix}'")
     return runs
 
 
@@ -149,10 +168,10 @@ def merge(experiment: str, args):
     if experiment == "domains":
         # one launch per n_domains at the same p: the n_domains part varies
         base = merged_name("domains", args).replace(f"_n{args.n_domains}", "_n*")
-        runs = load_runs(f"{base}_p*")
+        runs = load_runs(f"{base}_p*", args)
         records = sorted((r["records"][0] for r in runs), key=lambda rec: rec["n_domains"])
     else:
-        runs = load_runs(f"{merged_name(experiment, args)}_p*")
+        runs = load_runs(f"{merged_name(experiment, args)}_p*", args)
         records = sorted((r["records"][0] for r in runs), key=lambda rec: rec["p"])
 
     if experiment == "strong":
@@ -186,7 +205,7 @@ def merge(experiment: str, args):
 def merge_balance(args):
     """All strategies and p of one balance case: time per step and imbalance vs. p."""
     base = merged_name("balance", args)  # without strategy, args.strategy is None
-    runs = load_runs(f"{base}_*_p*")
+    runs = load_runs(f"{merged_name('balance', args, strategy='*')}_p*", args)
     records = sorted((r["records"][0] for r in runs),
                      key=lambda rec: (STRATEGIES.index(rec["strategy"]), rec["p"]))
     print(f"\n{'strategy':>9} {'p':>3} {'ms/step':>9} {'runtime s':>10} "

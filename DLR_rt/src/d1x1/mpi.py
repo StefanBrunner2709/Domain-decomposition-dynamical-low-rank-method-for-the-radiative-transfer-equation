@@ -294,16 +294,19 @@ if __name__ == "__main__":
         setup.update(Nx=1024, Nmu=32)
         run.update(t_f=0.3, dt=0.25 / 1025, tol_sing_val=1e-7, drop_tol=1e-7)
 
-    def run_mpi(bounds, balancer=None, overlap=False):
+    def run_mpi(bounds, balancer=None, overlap=False, **override):
         """All ranks together with the split bounds, result on rank 0."""
         grids, lrs, rngs = setup_domains(**setup)
         mine = slice_of(bounds, rank)
         comm.Barrier()
         local = integrate_mpi(lrs[mine], grids[mine], rngs[mine], comm=comm,
                               progress=False, balancer=balancer, overlap=overlap,
-                              **run)
+                              **{**run, **override})
         return gather_result(comm, local)
 
+    # Warm-up (BLAS setup, MPI connections, page faults), else the first run is
+    # slower and the speedups of the runs after it look too good
+    run_mpi(even_bounds(n_domains, size), t_f=20 * run["dt"])
     results = {"even": run_mpi(even_bounds(n_domains, size))}
     if mode == "even":
         # Non-blocking exchange: has to be bit-identical as well
