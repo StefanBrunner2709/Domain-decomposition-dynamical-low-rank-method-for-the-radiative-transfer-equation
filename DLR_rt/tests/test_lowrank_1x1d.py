@@ -2,6 +2,7 @@
 import numpy as np
 import pytest
 
+from DLR_rt.src.d1x1 import lowrank
 from DLR_rt.src.d1x1.lowrank import (
     LR,
     add_basis,
@@ -132,3 +133,26 @@ def test_psi_step_constant_state(coeff):
     f = lr.full()
     np.testing.assert_allclose(f, f[0, 0], rtol=1e-13, atol=0)
     np.testing.assert_allclose(f[0, 0], 1.0, rtol=1e-12)
+
+
+@pytest.mark.parametrize("shape", [(64, 7), (2048, 7), (16, 20)])  # wide: k = m
+def test_qr_backends_agree(shape, monkeypatch):
+    """scipy and numpy QR give the same reduced factorisation up to round-off."""
+    A = np.random.default_rng(0).random(shape)
+    monkeypatch.setattr(lowrank, "QR_BACKEND", "numpy")
+    Q_np, R_np = lowrank._qr(A)
+    monkeypatch.setattr(lowrank, "QR_BACKEND", "scipy")
+    Q_sp, R_sp = lowrank._qr(A)
+    k = min(shape)
+    assert Q_sp.shape == Q_np.shape == (shape[0], k)
+    assert R_sp.shape == R_np.shape == (k, shape[1])
+    np.testing.assert_allclose(Q_sp @ R_sp, A, atol=1e-12)
+    np.testing.assert_allclose(Q_sp.T @ Q_sp, np.eye(k), atol=1e-12)
+    np.testing.assert_allclose(np.abs(R_sp), np.abs(R_np), atol=1e-10)
+
+
+def test_qr_unknown_backend(monkeypatch):
+    monkeypatch.setattr(lowrank, "QR_BACKEND", "Scipy")
+    with pytest.raises(ValueError):
+        lowrank._qr(np.eye(3))
+

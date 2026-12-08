@@ -21,6 +21,21 @@ option_scheme="upwind"), including two properties of that code:
 from dataclasses import dataclass
 
 import numpy as np
+import scipy.linalg as sla
+
+
+# QR of the integrator --> comparison of scipy and numpy backend
+QR_BACKEND = "scipy" # "numpy"
+
+def _qr(A: np.ndarray):
+    """
+    Reduced QR A = QR: Q of shape (m, k), R of shape (k, n), k = min(m, n).
+    """
+    if QR_BACKEND == "scipy":
+        return sla.qr(A, mode="economic", check_finite=False)
+    if QR_BACKEND == "numpy":
+        return np.linalg.qr(A, mode="reduced")
+    raise ValueError(f"QR_BACKEND must be 'scipy' or 'numpy', not {QR_BACKEND!r}")
 
 
 @dataclass
@@ -159,7 +174,7 @@ def psi_step(lr: LR, grid, F_b: np.ndarray, dt: float) -> LR:
     transport = ((-c * dxKP) * eigvals) @ P.T  # = -c dxK C1
     K = K + dt * _rk4(
         K, lambda K: transport + 0.5 * c**2 * K @ C2.T @ C2 - c**2 * K, dt)
-    U, S = np.linalg.qr(K, mode="reduced")
+    U, S = _qr(K)
     U /= np.sqrt(grid.dx)
     S *= np.sqrt(grid.dx)
 
@@ -177,7 +192,7 @@ def psi_step(lr: LR, grid, F_b: np.ndarray, dt: float) -> LR:
     transport = ((-c * grid.MU)[:, None] * V) @ D1.T
     scatter = 0.5 * c**2 * np.ones((grid.Nmu, 1)) @ B1
     L = L + dt * _rk4(L, lambda L: transport + scatter - c**2 * L, dt)
-    V, St = np.linalg.qr(L, mode="reduced")
+    V, St = _qr(L)
     V /= np.sqrt(grid.dmu)
     S = St.T * np.sqrt(grid.dmu)
 
@@ -208,10 +223,10 @@ def add_basis(lr: LR, grid, F_b: np.ndarray, tol: float,
     S = np.zeros((lr.r + r_b, lr.r + r_b))
     S[:lr.r, :lr.r] = lr.S
 
-    U, R_U = np.linalg.qr(U, mode="reduced")
+    U, R_U = _qr(U)
     U /= np.sqrt(grid.dx)
     R_U *= np.sqrt(grid.dx)
-    V, R_V = np.linalg.qr(V, mode="reduced")
+    V, R_V = _qr(V)
     V /= np.sqrt(grid.dmu)
     R_V *= np.sqrt(grid.dmu)
     return LR(U, R_U @ S @ R_V.T, V)
