@@ -34,6 +34,19 @@ def test_discrete_scattering_conserves_mass():
     assert eig.max() <= 1e-14 and np.isclose(eig.min(), -1.0)
 
 
+def test_min_rank_default_and_split():
+    """min_rank defaults to r, can be set, and every subgrid keeps it."""
+    assert Grid_1x1d(32, 16, 5).min_rank == 5
+    grid = Grid_1x1d(32, 16, 8, _min_rank=5)
+    assert grid.r == 8 and grid.min_rank == 5
+    assert all(g.min_rank == 5 for g in grid.split_n(4))
+    assert all(g.min_rank == 5 for g in grid.split())
+    with pytest.raises(AssertionError):
+        Grid_1x1d(32, 16, 5, _min_rank=0)
+    with pytest.raises(AssertionError):
+        Grid_1x1d(32, 16, 5, _min_rank=17)  # more than Nmu
+
+
 def test_split_n_2_equals_split():
     """split_n(2) gives exactly the same subgrids as split()."""
     grid = Grid_1x1d(256, 64, 5)

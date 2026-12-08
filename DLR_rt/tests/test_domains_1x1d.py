@@ -43,6 +43,16 @@ def test_setup_independent_of_n_domains():
     assert np.all(np.abs(f1) < 1e-12)  # random U, V but S = 0: f(0) = 0
 
 
+@pytest.mark.parametrize("local_ic", [False, True])
+def test_setup_min_rank(local_ic):
+    """min_rank reaches every subgrid, default r, on both setup paths."""
+    grids, _, _ = setup_domains(64, 16, 5, 4, local_ic=local_ic)
+    assert [g.min_rank for g in grids] == [5] * 4
+    grids, lrs, _ = setup_domains(64, 16, 8, 4, local_ic=local_ic, min_rank=5)
+    assert [g.min_rank for g in grids] == [5] * 4
+    assert all(lr.r == 8 for lr in lrs)
+
+
 def test_snapshots():
     res = run_serial(2, snap_every=50)
     assert res.snap_t[0] == 0.0

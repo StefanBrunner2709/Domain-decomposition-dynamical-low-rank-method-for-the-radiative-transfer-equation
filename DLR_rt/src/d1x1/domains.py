@@ -9,7 +9,8 @@ The MPI version (mpi.py) only adds where the edge rows of the block come from.
     res = integrate_serial(lrs, grids, rngs, t_f=0.2, dt=1e-3, inflow=beam)
 
 The rank of a subdomain is lr.r. grid.r is only the initial rank, the grids are
-not changed during the run.
+not changed during the run. grid.min_rank is the floor of drop_basis, by default
+the initial rank r.
 """
 import tracemalloc
 from contextlib import contextmanager
@@ -138,7 +139,8 @@ class RunResult:
 
 def local_grids(Nx: int, Nmu: int, r: int, n_domains: int,
                 mine: slice = slice(None), coeffs: list[float] | None = None,
-                sizes: list[int] | None = None) -> list[Grid_1x1d]:
+                sizes: list[int] | None = None,
+                min_rank: int | None = None) -> list[Grid_1x1d]:
     """
     The subgrids [mine] of Grid_1x1d(Nx,Nmu, r).split_n(n_domains, ...),
     without building the full X (Nx floats on every MPI rank)
@@ -161,7 +163,7 @@ def local_grids(Nx: int, Nmu: int, r: int, n_domains: int,
     step = 1.0 / (Nx + 1)
     return [Grid_1x1d(int(sizes[i]), Nmu, r,
                       _X = np.arange(lo[i] + 1, lo[i + 1] + 1) * step,
-                      _coeff = coeffs[i])
+                      _coeff = coeffs[i], _min_rank=min_rank)
             for i in range(n_domains)[mine]]  # only build the own subgrids
 
 
@@ -170,7 +172,8 @@ def local_grids(Nx: int, Nmu: int, r: int, n_domains: int,
 
 def setup_domains(Nx: int, Nmu: int, r: int, n_domains: int, seed: int = 0,
                   coeffs: list[float] | None = None, sizes: list[int] | None = None,
-                  local_ic: bool = False, mine: slice | None = None):
+                  local_ic: bool = False, mine: slice | None = None,
+                  min_rank: int | None = None):
     """
     Split the grid, initial condition and one random generator per subdomain.
 
@@ -186,6 +189,7 @@ def setup_domains(Nx: int, Nmu: int, r: int, n_domains: int, seed: int = 0,
               first step replaces the basis: the results are bit-identical
               (tests/test_local_setup_1x1d.py checks this).
     mine: build only these subdomains, e.g. slice_of(bounds, rank). Needs local_ic.
+    min_rank: floor of drop_basis on every subdomain, None is r.
 
     Returns grids, lrs, rngs, lists ordered left to right (only mine, if given).
     """
@@ -196,13 +200,14 @@ def setup_domains(Nx: int, Nmu: int, r: int, n_domains: int, seed: int = 0,
     ids = range(n_domains)[part]
 
     if local_ic:
-        grids = local_grids(Nx, Nmu, r, n_domains, part, coeffs, sizes)
+        grids = local_grids(Nx, Nmu, r, n_domains, part, coeffs, sizes, min_rank)
         # (seed, i, 1), not (seed, i, 0): SeedSequence pads with zeros, so
         # (seed, i, 0) would give the same numbers as the add_basis rng (seed, i)
         ic_rngs = [np.random.default_rng([seed, i, 1]) for i in ids]
     else:
         np.random.seed(seed)  # the initial condition uses the global np.random
-        grids = Grid_1x1d(Nx, Nmu, r).split_n(n_domains, _coeffs=coeffs, _sizes=sizes)
+        grids = Grid_1x1d(Nx, Nmu, r, _min_rank=min_rank).split_n(
+            n_domains, _coeffs=coeffs, _sizes=sizes)
         ic_rngs = [None] * n_domains
 
     lrs = []

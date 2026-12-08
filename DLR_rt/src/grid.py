@@ -35,10 +35,17 @@ class Grid_1x1d:
         _option_bc: str = "inflow",
         _X=None,
         _coeff: float = 1.0,
+        _min_rank: int | None = None,
     ):
         self.Nx = _Nx
         self.Nmu = _Nmu
         self.r = _r
+        # Smallest rank drop_basis function trucates to. Default: the initial rank r
+        self.min_rank = _r if _min_rank is None else _min_rank
+        assert 1 <= self.min_rank <= _Nmu, "min_rank must be between [1, Nmu]"
+
+        
+        
         self.option_bc = _option_bc
 
         if _option_bc == "inflow":
@@ -94,10 +101,10 @@ class Grid_1x1d:
 
         # Create new Grid instances for left and right
         left_grid = Grid_1x1d(
-            int(self.Nx / 2), self.Nmu, self.r, _X=X_left, _coeff=_coeff_left
+            int(self.Nx / 2), self.Nmu, self.r, _X=X_left, _coeff=_coeff_left, _min_rank=self.min_rank
         )
         right_grid = Grid_1x1d(
-            int(self.Nx / 2), self.Nmu, self.r, _X=X_right, _coeff=_coeff_right
+            int(self.Nx / 2), self.Nmu, self.r, _X=X_right, _coeff=_coeff_right, _min_rank=self.min_rank
         )
 
         return left_grid, right_grid
@@ -145,7 +152,7 @@ class Grid_1x1d:
 
 
         return [
-            Grid_1x1d(len(X_i), self.Nmu, self.r, _X=X_i, _coeff=coeff_i)
+            Grid_1x1d(len(X_i), self.Nmu, self.r, _X=X_i, _coeff=coeff_i, _min_rank=self.min_rank)
                       for X_i, coeff_i in zip(X_parts, _coeffs)
         ]
 

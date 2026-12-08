@@ -17,8 +17,12 @@ from DLR_rt.src.grid import Grid_1x1d
 
 
 def _subgrid(grid: Grid_1x1d, X: np.ndarray, r: int) -> Grid_1x1d:
-    """Grid on the points X, same Nmu and coefficient as grid."""
-    return Grid_1x1d(len(X), grid.Nmu, r, _X=X.copy(), _coeff=grid.coeff)
+    """
+    Grid on the points X, same Nmu, coefficient and min_rank as grid.
+    r is the current rank, so min_rank has to be passed on explicitly.
+    """
+    return Grid_1x1d(len(X), grid.Nmu, r, _X=X.copy(), _coeff=grid.coeff,
+                     _min_rank=grid.min_rank)
 
 
 def _orthonormalize_U(U: np.ndarray, S: np.ndarray, dx: float):

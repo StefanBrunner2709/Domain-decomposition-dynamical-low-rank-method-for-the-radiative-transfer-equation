@@ -99,6 +99,17 @@ def test_drop_basis_min_rank_and_truncation():
     np.testing.assert_allclose(small.full(), lr.full(), rtol=0, atol=1e-12)
 
 
+def test_drop_basis_uses_grid_min_rank():
+    """Without min_rank, drop_basis keeps grid.min_rank columns (not grid.r)."""
+    grid, lr, _ = (x[0] for x in initial(1, r=8))
+    S = np.zeros((8, 8))
+    S[0, 0], S[1, 1] = 1.0, 0.5
+    lr = LR(lr.U, S, lr.V)
+    assert grid.min_rank == 8                 # default: the initial rank r
+    grid.min_rank = 5
+    assert drop_basis(lr, grid, TOL).r == 5
+
+
 @pytest.mark.parametrize("coeff", [1.0, 20.0])  # eps = 1 and eps = 0.05
 def test_psi_step_constant_state(coeff):
     """

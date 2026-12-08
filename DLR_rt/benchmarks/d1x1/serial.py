@@ -47,7 +47,6 @@ EXPERIMENTS = {
     "eps": [dict(eps=e, inflow=inflow) for inflow in ["beam", "tanh"]
             for e in [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0]],
 }
-MIN_RANK = 5  # floor of lowrank.drop_basis
 
 
 def measure(Nx, Nmu, n_domains=1, tol=1e-5, t_f=0.2, cfl=0.25, r0=5, seed=0,

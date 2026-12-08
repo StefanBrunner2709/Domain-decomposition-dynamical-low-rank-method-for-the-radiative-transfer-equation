@@ -50,10 +50,12 @@ def test_split_merge_exact(state):
         for g in (ga, gb):
             assert np.isclose(g.dx, grid.dx) and np.isclose(g.dmu, grid.dmu)
             assert g.Nmu == grid.Nmu and g.coeff == grid.coeff
+            assert g.min_rank == grid.min_rank == 5  # the floor, not the rank > 5
 
         lm, gm = merge_domains(la, ga, lb, gb)
         assert np.abs(lm.full() - f).max() < EXACT
         assert orthonormal(lm, gm) and lm.r == 2 * lr.r
+        assert gm.min_rank == 5
         assert np.array_equal(gm.X, grid.X) and gm.Nx == grid.Nx
 
 

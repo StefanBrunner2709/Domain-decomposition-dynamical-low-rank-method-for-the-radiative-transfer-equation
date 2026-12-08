@@ -217,11 +217,12 @@ def add_basis(lr: LR, grid, F_b: np.ndarray, tol: float,
     return LR(U, R_U @ S @ R_V.T, V)
 
 
-def drop_basis(lr: LR, grid, tol: float, min_rank: int = 5) -> LR:
+def drop_basis(lr: LR, grid, tol: float, min_rank: int | None = None) -> LR:
     """
     Truncate to the smallest rank whose dropped singular values of S have a
     2-norm below tol (scaled), but keep at least min_rank.
     """
+    min_rank = grid.min_rank if min_rank is None else min_rank
     W, sing_val, ZT = np.linalg.svd(lr.S, full_matrices=False)
 
     threshold = (tol * np.sqrt(grid.Nx * grid.Nmu * (grid.dx * grid.dmu)))**2
