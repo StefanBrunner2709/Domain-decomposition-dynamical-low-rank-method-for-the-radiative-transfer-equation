@@ -39,7 +39,7 @@ def interfaces(res: RunResult) -> list[float]:
     return [0.5 * (a.X[-1] + b.X[0]) for a, b in zip(res.grids, res.grids[1:])]
 
 
-def rank_blocks(res: RunResult) -> list[int]:
+def proc_blocks(res: RunResult) -> list[int]:
     """Subdomain indices where the block of a new process starts (without 0)."""
     return [i for i in range(1, len(res.owner)) if res.owner[i] != res.owner[i - 1]]
 
@@ -128,7 +128,7 @@ def plot_rank_snapshots(ax, res: RunResult, times, annotate: bool | None = None)
         for (k, i), r in np.ndenumerate(R):
             ax.text(i, k, str(r), ha="center", va="center", fontsize=8,
                     color="k" if r > mid else "w")
-    blocks = rank_blocks(res)
+    blocks = proc_blocks(res)
     for i in blocks:
         ax.axvline(i - 0.5, color="w", lw=2)
     if res.owner:
@@ -145,13 +145,13 @@ def plot_rank_snapshots(ax, res: RunResult, times, annotate: bool | None = None)
     cbar.set_ticks(np.arange(R.min(), R.max() + 1))
 
 
-def plot_timings_per_rank(ax, res: RunResult):
+def plot_timings_per_proc(ax, res: RunResult):
     """Measured time per phase, stacked per process."""
-    per_rank = res.timings_per_rank()
-    x = np.arange(len(per_rank))
-    bottom = np.zeros(len(per_rank))
+    per_proc = res.timings_per_proc()
+    x = np.arange(len(per_proc))
+    bottom = np.zeros(len(per_proc))
     for phase in PHASES:
-        values = np.array([tim.get(phase, 0.0) for tim in per_rank])
+        values = np.array([tim.get(phase, 0.0) for tim in per_proc])
         if not values.any():
             continue
         ax.bar(x, values, bottom=bottom, width=0.6, label=phase,

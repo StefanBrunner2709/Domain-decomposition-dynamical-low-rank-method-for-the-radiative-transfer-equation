@@ -1,7 +1,7 @@
 """
 Tests for DLR_rt/src/d1x1/balancing/base.py and reassign.py.
 
-The collective calls run on fake ranks in threads (balancing_helpers.run_ranks),
+The collective calls run on fake ranks in threads (balancing_helpers.run_procs),
 without mpirun. The real MPI run is the self-check `mpi.py 12 reassign` in
 test_mpi_1x1d.
 """
@@ -24,7 +24,7 @@ from DLR_rt.src.d1x1.domains import (  # noqa: E402
 )
 from DLR_rt.src.d1x1.inflow import beam  # noqa: E402
 from DLR_rt.src.d1x1.mpi import integrate_mpi  # noqa: E402
-from DLR_rt.tests.balancing_helpers import add_busy, run_ranks  # noqa: E402
+from DLR_rt.tests.balancing_helpers import add_busy, run_procs  # noqa: E402
 
 
 def fake_subs(bounds, rank, busy=None, Nx=64):
@@ -68,7 +68,7 @@ def test_measured_load():
 def test_migrate(old, new):
     """Every subdomain ends up on its new owner, in order, with all its data."""
     p = len(old) - 1
-    out = run_ranks(p, lambda comm: migrate(comm, old, new,
+    out = run_procs(p, lambda comm: migrate(comm, old, new,
                                             fake_subs(old, comm.Get_rank())))
     for rank, subs in enumerate(out):
         expected = list(range(new[rank], new[rank + 1]))
@@ -87,7 +87,7 @@ def run_balancer(p, start, steps, busy, **kw):
             add_busy(subs, [busy[s.grid.id] for s in subs])
             subs = bal.step(step, 0.1 * step, subs)
         return bal, subs
-    return run_ranks(p, fn)
+    return run_procs(p, fn)
 
 
 def test_hysteresis():
@@ -120,7 +120,7 @@ def test_measures_only_the_last_window():
         subs = bal.step(2, 0.2, subs)
         return first, bal
 
-    out = run_ranks(2, fn)
+    out = run_procs(2, fn)
     first, bal = out[0]
     assert first == [0, 1, 4] and bal.bounds == [0, 2, 4]
     assert bal.loads[0] == (0.1, [11.0, 2.0]) and bal.loads[1] == (0.2, [1.0, 3.0])
@@ -134,7 +134,7 @@ def test_only_every_k_steps():
 def test_summary_from_local_and_registry():
     def fn(comm):
         return ReassignBalancer.from_local(comm, n_local=comm.Get_rank() + 1, every=3)
-    for bal in run_ranks(3, fn):
+    for bal in run_procs(3, fn):
         assert bal.bounds == [0, 1, 3, 6]
         s = bal.summary()
         assert s["name"] == "reassign" and s["every"] == 3
@@ -166,7 +166,7 @@ def test_integrate_mpi_bit_identical_to_serial():
                             progress=False, balancer=bal)
         return res, bal
 
-    out = run_ranks(2, fn, timeout=120)
+    out = run_procs(2, fn, timeout=120)
     grids, lrs, rngs = setup_domains(Nx, Nmu, 5, 8)
     ser = integrate_serial(lrs, grids, rngs,
                            t_f, dt, tol, tol, inflow=beam, progress=False)

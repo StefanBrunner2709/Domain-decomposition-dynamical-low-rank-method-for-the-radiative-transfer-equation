@@ -156,7 +156,7 @@ def details_timings(res: RunResult, out: str):
         # Narrower than it looks: the legend outside adds width, the saved image keeps
         # the aspect ratio of the earlier version (about 1.8 : 1)
         fig, ax = plt.subplots(figsize=(9.2, 6))
-        P.plot_timings_per_rank(ax, res)
+        P.plot_timings_per_proc(ax, res)
         ax.legend(loc="upper left", bbox_to_anchor=(1.02, 1), frameon=False)
     return f"{out}_timings", fig
 

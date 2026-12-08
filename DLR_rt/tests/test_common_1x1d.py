@@ -60,49 +60,49 @@ def test_summary(mpi_res):
     rec = C.summary(mpi_res, 1, 128, 4)
     json.dumps(rec)  # has to go into the JSON file
     assert rec["steps"] == len(mpi_res.time) - 1
-    assert rec["domains_per_rank"] == [4]
+    assert rec["domains_per_proc"] == [4]
     assert rec["imbalance"] == 1.0 and rec["balance"] == 1.0  # one process
-    assert rec["rank_imbalance"][0] == 1.0
+    assert rec["proc_imbalance"][0] == 1.0
     assert rec["final_ranks"] == [h[-1] for h in mpi_res.rank_hist]
     assert rec["balancer"]["every"] == 5
 
 
 def test_summary_serial_result():
-    """Serial results have no owner and no rank_busy, the fallbacks are used."""
+    """Serial results have no owner and no proc_busy, the fallbacks are used."""
     res = C.run_serial(128, 3, **CASE, warmup=False)
     rec = C.summary(res, 1, 128, 3)
-    assert rec["domains_per_rank"] == [3]
+    assert rec["domains_per_proc"] == [3]
     assert rec["busy"][0] == pytest.approx(sum(sum(t.values()) for t in res.timings))
 
 
-def test_rank_load():
+def test_proc_load():
     from types import SimpleNamespace
     res = SimpleNamespace(rank_hist=[[5, 6], [5, 9], [5, 5]], owner=[0, 0, 1],
                           n_domains=3)
-    assert C.rank_load(res, 2).tolist() == [[10, 15], [5, 5]]
-    np.testing.assert_allclose(C.rank_imbalance(res, 2), [10 / 7.5, 15 / 10])
-    np.testing.assert_allclose(C.rank_balance(res, 2), [0.5, 5 / 15])
+    assert C.proc_load(res, 2).tolist() == [[10, 15], [5, 5]]
+    np.testing.assert_allclose(C.proc_imbalance(res, 2), [10 / 7.5, 15 / 10])
+    np.testing.assert_allclose(C.proc_balance(res, 2), [0.5, 5 / 15])
 
 
-def test_rank_load_uses_recorded_history():
+def test_proc_load_uses_recorded_history():
     """With load_hist (MPI runs) the final owner is ignored: subdomains may move."""
     from types import SimpleNamespace
     # domain 1 moved from process 0 to process 1 after the first step
     res = SimpleNamespace(rank_hist=[[5, 6], [5, 9], [5, 5]], owner=[0, 1, 1],
                           n_domains=3, load_hist=[[10, 6], [5, 14]])
-    assert C.rank_load(res, 2).tolist() == [[10, 6], [5, 14]]
-    np.testing.assert_allclose(C.rank_balance(res, 2), [0.5, 6 / 14])
+    assert C.proc_load(res, 2).tolist() == [[10, 6], [5, 14]]
+    np.testing.assert_allclose(C.proc_balance(res, 2), [0.5, 6 / 14])
     with pytest.raises(AssertionError):
-        C.rank_load(res, 3)  # recorded for 2 processes
+        C.proc_load(res, 3)  # recorded for 2 processes
 
 
-def test_rank_points():
+def test_proc_points():
     from types import SimpleNamespace
     grids = [SimpleNamespace(Nx=n) for n in (10, 20, 30)]
     res = SimpleNamespace(owner=[0, 0, 1], grids=grids, n_domains=3, time=[0, 1, 2])
-    assert C.rank_points(res, 2).tolist() == [[30, 30, 30], [30, 30, 30]]
+    assert C.proc_points(res, 2).tolist() == [[30, 30, 30], [30, 30, 30]]
     res.points_hist = [[30, 40, 45], [30, 20, 15]]  # shift moved rows to process 0
-    assert C.rank_points(res, 2).tolist() == [[30, 40, 45], [30, 20, 15]]
+    assert C.proc_points(res, 2).tolist() == [[30, 40, 45], [30, 20, 15]]
 
 
 def test_save_load_roundtrip(tmp_path, monkeypatch):

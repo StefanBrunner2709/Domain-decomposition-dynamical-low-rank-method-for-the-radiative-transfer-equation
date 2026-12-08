@@ -30,7 +30,7 @@ def args_for(experiment, *extra):
     args = B.parser().parse_args([experiment, "--Nx", "64", "--Nmu", "16",
                                   "--t_f", "0.02", "--tol", "1e-6", "--inflow", "beam",
                                   "--n_domains", "4", *extra])
-    args.ranks = [1]
+    args.procs = [1]
     return args
 
 

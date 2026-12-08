@@ -3,13 +3,13 @@ Check of the per-process load history (RunResult.load_hist, points_hist) under M
 
     mpirun -n 3 python -m DLR_rt.tests.mpi_load_hist_check
 
-rank_load used to sum the subdomain histories by the final owner, wrong as soon as
+proc_load used to sum the subdomain histories by the final owner, wrong as soon as
 a balancer moves subdomains (reassign) or changes their size (shift, split). Now
 every process records what it held in every step. Checked for all strategies:
 
   shape:      [process][step], one entry per time (like rank_hist)
   points:     the grid points of all processes sum to Nx in every step
-  static:     identical to the old owner-based rank_load (nothing moves)
+  static:     identical to the old owner-based proc_load (nothing moves)
   reassign:   subdomains moved, the total load equals the sum of all subdomain
               histories in every step, but the per-process load differs from the
               owner-based one (that is the bug this fixes)
@@ -48,8 +48,8 @@ checks = {}
 
 
 def owner_based(res) -> np.ndarray:
-    """The old rank_load: subdomain histories summed by the final owner."""
-    return C.rank_load(SimpleNamespace(rank_hist=res.rank_hist, owner=res.owner,
+    """The old proc_load: subdomain histories summed by the final owner."""
+    return C.proc_load(SimpleNamespace(rank_hist=res.rank_hist, owner=res.owner,
                                        n_domains=res.n_domains), size)
 
 
@@ -57,7 +57,7 @@ for name, kw in RUNS.items():
     res = C.run_mpi(size, NX, N_DOMAINS, **CASE, **kw)
     if rank != 0:
         continue
-    load, points = C.rank_load(res, size), C.rank_points(res, size)
+    load, points = C.proc_load(res, size), C.proc_points(res, size)
     n_steps = len(res.time)
     bal = res.balance or {}
     checks[f"{name}: shape [process][step]"] = \

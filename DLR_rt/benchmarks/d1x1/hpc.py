@@ -224,7 +224,7 @@ def merge_balance(args):
         axes[0].plot(p, [rec["runtime"] for rec in recs], f"C{i}o-", label=strategy)
         axes[1].plot(p, [rec["imbalance_eff"] for rec in recs], f"C{i}o-",
                      label=strategy)
-        # Measured busy time per window at the largest p (rank_balance, from the
+        # Measured busy time per window at the largest p (proc_balance, from the
         # recorded load_hist, only counts r and not the real cost)
         last = recs[-1]
         axes[2].step(last["busy_t"], last["imbalance_windows"], f"C{i}", lw=2,

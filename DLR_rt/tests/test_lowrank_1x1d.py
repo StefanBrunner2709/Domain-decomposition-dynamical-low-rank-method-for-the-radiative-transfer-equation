@@ -78,14 +78,50 @@ def test_edge_rows_and_boundary_values():
 
 
 def test_add_basis_keeps_f_and_orthonormality():
-    """Adding basis functions changes the rank, but not f."""
+    """
+    Adding basis functions changes the rank, but not f; the old columns of U and V
+    stay as they are (only the new ones are orthogonalised), S is zero padded.
+    """
     grid, lr, rng = (x[0] for x in initial(1))
+    lr = LR(lr.U, np.diag(np.arange(lr.r, 0, -1.0)), lr.V)  # S != 0, f != 0
     F_b = boundary_values(lr, grid, np.ones(NMU), np.ones(NMU))
     new = add_basis(lr, grid, F_b, TOL, rng)
     assert new.r > lr.r
     np.testing.assert_allclose(new.full(), lr.full(), rtol=0, atol=1e-12)
     np.testing.assert_allclose(new.U.T @ new.U * grid.dx, np.eye(new.r), atol=1e-12)
     np.testing.assert_allclose(new.V.T @ new.V * grid.dmu, np.eye(new.r), atol=1e-12)
+    assert np.array_equal(new.U[:, :lr.r], lr.U)
+    assert np.array_equal(new.V[:, :lr.r], lr.V)
+    assert np.array_equal(new.S[:lr.r, :lr.r], lr.S) and not new.S[lr.r:].any()
+
+
+def test_add_basis_nothing_to_add():
+    """F_b below the tolerance: no new columns, the same LR comes back."""
+    grid, lr, rng = (x[0] for x in initial(1))
+    state = rng.bit_generator.state
+    new = add_basis(lr, grid, np.zeros((2, NMU)), TOL, rng)
+    assert new is lr
+    assert rng.bit_generator.state == state  # no random numbers drawn
+
+
+@pytest.mark.parametrize("case", ["in_span_roundoff", "exactly_in_span"])
+def test_orthonormal_new_columns_dependent(case):
+    """
+    A new column inside span(B) still gives an orthonormal extension: up to
+    round-off by Gram-Schmidt twice, exactly (nothing left) by the fallback QR.
+    """
+    rng = np.random.default_rng(1)
+    w = 0.25  # weighted inner product, B^T B w = I
+    if case == "in_span_roundoff":
+        B = np.linalg.qr(rng.random((64, 5)))[0] / np.sqrt(w)
+        dependent = B @ rng.random((5, 1))
+    else:
+        B = np.eye(64)[:, :5] / np.sqrt(w)
+        dependent = B[:, :1].copy()  # projection leaves exactly 0
+    X = np.hstack([dependent, rng.random((64, 1))])
+    Q = lowrank._orthonormal_new_columns(B, X, w)
+    full = np.hstack([B, Q])
+    np.testing.assert_allclose(full.T @ full * w, np.eye(7), atol=1e-12)
 
 
 def test_drop_basis_min_rank_and_truncation():
@@ -155,4 +191,3 @@ def test_qr_unknown_backend(monkeypatch):
     monkeypatch.setattr(lowrank, "QR_BACKEND", "Scipy")
     with pytest.raises(ValueError):
         lowrank._qr(np.eye(3))
-

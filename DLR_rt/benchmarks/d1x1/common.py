@@ -157,11 +157,11 @@ def start_mpi(comm) -> dict | None:
     System info at the start of an MPI benchmark, printed on rank 0, plus the CPUs
     every rank may run on: shows if the ranks were bound to cores. None on the others.
     """
-    rank_cpus = comm.gather(sorted(os.sched_getaffinity(0)), root=0)
+    proc_cpus = comm.gather(sorted(os.sched_getaffinity(0)), root=0)
     if comm.Get_rank() != 0:
         return None
     info = system_info()
-    info["rank_cpus"] = rank_cpus
+    info["proc_cpus"] = proc_cpus
     print_system_info(info)
     return info
 
@@ -373,7 +373,7 @@ def rel_diff(a: RunResult, b: RunResult) -> float:
 
 ### Records
 
-def rank_load(res: RunResult, p: int) -> np.ndarray:
+def proc_load(res: RunResult, p: int) -> np.ndarray:
     """
     Summed low rank r of each process, shape [process][time step].
 
@@ -390,7 +390,7 @@ def rank_load(res: RunResult, p: int) -> np.ndarray:
     return np.array([hist[owner == i].sum(axis=0) for i in range(p)])
 
 
-def rank_points(res: RunResult, p: int) -> np.ndarray:
+def proc_points(res: RunResult, p: int) -> np.ndarray:
     """
     Grid points of each process, shape [process][time step].
 
@@ -403,27 +403,27 @@ def rank_points(res: RunResult, p: int) -> np.ndarray:
         return np.array(points_hist)
     owner = np.array(res.owner or [0] * res.n_domains)
     sizes = np.array([g.Nx for g in res.grids])
-    per_rank = [sizes[owner == i].sum() for i in range(p)]
-    return np.repeat(np.array(per_rank)[:, None], len(res.time), axis=1)
+    per_proc = [sizes[owner == i].sum() for i in range(p)]
+    return np.repeat(np.array(per_proc)[:, None], len(res.time), axis=1)
 
 
-def rank_imbalance(res: RunResult, p: int) -> np.ndarray:
+def proc_imbalance(res: RunResult, p: int) -> np.ndarray:
     """
     Max / mean over the processes of the summed low rank r, for every time step.
 
     The cost grows faster than r, so this is not the measured imbalance.
     """
-    load = rank_load(res, p)
+    load = proc_load(res, p)
     return load.max(axis=0) / load.mean(axis=0)
 
 
-def rank_balance(res: RunResult, p: int) -> np.ndarray:
+def proc_balance(res: RunResult, p: int) -> np.ndarray:
     """Min / max over the processes of the summed low rank r, 1 = balanced."""
-    load = rank_load(res, p)
+    load = proc_load(res, p)
     return load.min(axis=0) / load.max(axis=0)
 
 
-def lowrank_mib_per_rank(res: RunResult, p: int) -> list[float]:
+def lowrank_mib_per_proc(res: RunResult, p: int) -> list[float]:
     """
     Storage of U, S, V at the largest rank of each subdomain, summed per process.
 
@@ -439,12 +439,12 @@ def lowrank_mib_per_rank(res: RunResult, p: int) -> list[float]:
 
 def summary(res: RunResult, p: int, Nx: int, n_domains: int) -> dict:
     """The numbers of one run for the JSON record and the plots."""
-    per_rank = res.timings_per_rank()
+    per_proc = res.timings_per_proc()
     # Time in block_step per process. The subdomain timers would be wrong with
     # dynamic balancing (they move with the subdomain), fallback for serial results
-    busy = res.rank_busy or [sum(s for k, s in tim.items()
+    busy = res.proc_busy or [sum(s for k, s in tim.items()
                                  if k not in ("exchange", "rebalance"))
-                             for tim in per_rank]
+                             for tim in per_proc]
     steps = len(res.time) - 1
     every = max(1, steps // 200)  # enough points for a plot over time
     extra = getattr(res, "extra", {})
@@ -454,8 +454,8 @@ def summary(res: RunResult, p: int, Nx: int, n_domains: int) -> dict:
     return dict(
         p=p, Nx=Nx, n_domains=n_domains, n_domains_final=res.n_domains, steps=steps,
         runtime=res.runtime, time_per_step=res.runtime / steps,
-        busy=busy, exchange=[tim.get("exchange", 0.0) for tim in per_rank],
-        rebalance=[tim.get("rebalance", 0.0) for tim in res.rank_timings],
+        busy=busy, exchange=[tim.get("exchange", 0.0) for tim in per_proc],
+        rebalance=[tim.get("rebalance", 0.0) for tim in res.proc_timings],
         balancer=res.balance or None,
         imbalance=max(busy) / np.mean(busy),  # 1 = all processes equally busy
         # per window of busy_every steps (= update windows of the balancer), and the
@@ -466,18 +466,18 @@ def summary(res: RunResult, p: int, Nx: int, n_domains: int) -> dict:
         balance=min(busy) / max(busy),  # E from the paper, 1 = perfectly balanced
         final_ranks=[h[-1] for h in res.rank_hist],
         final_sizes=[g.Nx for g in res.grids],
-        domains_per_rank=[owner.count(i) for i in range(p)],
+        domains_per_proc=[owner.count(i) for i in range(p)],
         t_hist=res.time[::every],
-        rank_imbalance=rank_imbalance(res, p)[::every].tolist(),
-        rank_balance=rank_balance(res, p)[::every].tolist(),
+        proc_imbalance=proc_imbalance(res, p)[::every].tolist(),
+        proc_balance=proc_balance(res, p)[::every].tolist(),
         # [process][sampled step], at the times t_hist
-        rank_load=rank_load(res, p)[:, ::every].tolist(),
-        rank_points=rank_points(res, p)[:, ::every].tolist(),
+        proc_load=proc_load(res, p)[:, ::every].tolist(),
+        proc_points=proc_points(res, p)[:, ::every].tolist(),
         runtimes=rt.tolist(),
         time_per_step_median=float(np.median(rt)) / steps,
         spread=float(rt.max() / rt.min() - 1.0),  # noise check, should be < ~5 %
         mhz=extra.get("mhz"),
-        lowrank_mib=lowrank_mib_per_rank(res, p),
+        lowrank_mib=lowrank_mib_per_proc(res, p),
     )
 
 
@@ -485,7 +485,7 @@ def print_table(records: list[dict]):
     """One line per record: time per step, speedup vs. the first, imbalance."""
     print(f"\n{'p':>3} {'Nx':>6} {'domains':>8} {'ms/step':>9} {'spread':>7} "
           f"{'speedup':>8} {'imbalance':>10} {'E':>6} {'identical':>10}  "
-          f"domains per rank, final ranks")
+          f"domains per process, final ranks")
     t1 = records[0]["time_per_step"]
     for rec in records:
         print(f"{rec['p']:>3} {rec['Nx']:>6} {rec['n_domains']:>8} "
@@ -493,7 +493,7 @@ def print_table(records: list[dict]):
               f"{t1 / rec['time_per_step']:>8.2f} "
               f"{rec['imbalance']:>10.2f} {rec['balance']:>6.2f} "
               f"{str(rec.get('identical', '-')):>10}  "
-              f"{rec['domains_per_rank']}, {rec['final_ranks']}  "
+              f"{rec['domains_per_proc']}, {rec['final_ranks']}  "
               f"{rec.get('layout') or rec.get('split', '')}")
 
 
@@ -508,7 +508,7 @@ def details_figure(res: RunResult, name: str):
     P.plot_solution(axes[0, 0], res)
     P.plot_rank_history(axes[0, 1], res)
     P.plot_rank_snapshots(axes[1, 0], res, times=np.linspace(0, res.time[-1], 11))
-    P.plot_timings_per_rank(axes[1, 1], res)
-    fig.suptitle(f"{name}: {res.n_domains} domains on {len(res.rank_timings)} "
+    P.plot_timings_per_proc(axes[1, 1], res)
+    fig.suptitle(f"{name}: {res.n_domains} domains on {len(res.proc_timings)} "
                  f"processes, Nx = {sum(g.Nx for g in res.grids)}")
     return fig

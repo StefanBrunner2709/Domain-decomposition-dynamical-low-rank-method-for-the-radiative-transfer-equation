@@ -102,15 +102,15 @@ def test_block_step_outer_rows():
         assert np.array_equal(a.full(), b.full())
 
 
-def test_timings_per_rank_sums_domains():
+def test_timings_per_proc_sums_domains():
     """3 domains, the first two on rank 0: their phases add up, exchange added."""
     res = RunResult(lrs=[], grids=[None] * 3, time=[0.0], rank_hist=[],
                     timings=[{"PSI": 1.0}, {"PSI": 2.0}, {"PSI": 4.0}],
                     mem_peak=[], owner=[0, 0, 1],
-                    rank_timings=[{"exchange": 0.5}, {"exchange": 0.1}])
-    per_rank = res.timings_per_rank()
-    assert per_rank[0] == {"exchange": 0.5, "PSI": 3.0}
-    assert per_rank[1] == {"exchange": 0.1, "PSI": 4.0}
+                    proc_timings=[{"exchange": 0.5}, {"exchange": 0.1}])
+    per_proc = res.timings_per_proc()
+    assert per_proc[0] == {"exchange": 0.5, "PSI": 3.0}
+    assert per_proc[1] == {"exchange": 0.1, "PSI": 4.0}
 
 
 def test_timer_phases():

@@ -89,7 +89,7 @@ def balanced(args, world) -> list[dict]:
     2. For every p > 1: even split and balanced split (smallest maximum block of
        the weights). The result is bit-identical, only the distribution differs.
     """
-    n_domains = args.n_domains or 2 * max(args.ranks)
+    n_domains = args.n_domains or 2 * max(args.procs)
     ref = C.run_mpi(1, args.Nx, n_domains, **case(args))
     weights = measured_weights(ref.timings) if ref is not None else None
     weights = world.bcast(weights, root=0)  # same weights, so same bounds everywhere
@@ -101,7 +101,7 @@ def balanced(args, world) -> list[dict]:
                    identical=True, weights=list(map(float, weights)))
         records.append(rec)
 
-    for p in [p for p in args.ranks if p > 1]:
+    for p in [p for p in args.procs if p > 1]:
         splits = {"even": even_bounds(n_domains, p),
                   "balanced": balanced_bounds(weights, p)}
         for split, bounds in splits.items():
@@ -122,7 +122,7 @@ def balanced(args, world) -> list[dict]:
                 brute = imbalance(weights, balanced_bounds_brute(weights, p))
                 rec["optimal"] = bool(np.isclose(rec["predicted_imbalance"], brute))
             records.append(rec)
-            if p == max(args.ranks):
+            if p == max(args.procs):
                 C.plot_details(res, f"bench_balanced_{split}_{tag(args)}_p{p}")
 
     if world.Get_rank() == 0:
@@ -147,7 +147,7 @@ def compare(args, world) -> list[dict]:
     p = 1 is the reference: reassign is bit-identical to it, split and shift only
     close to it (rel. diff, about the difference between two fixed decompositions).
     """
-    n_domains = args.n_domains or 2 * max(args.ranks)
+    n_domains = args.n_domains or 2 * max(args.procs)
     window = min(args.every)
     ref = C.run_mpi(1, args.Nx, n_domains, **case(args), busy_every=window)
     records = []
@@ -156,7 +156,7 @@ def compare(args, world) -> list[dict]:
         rec.update(split="even", identical=True, rel_diff=0.0)
         records.append(rec)
 
-    for p in [p for p in args.ranks if p > 1]:
+    for p in [p for p in args.procs if p > 1]:
         variants = {"even": (n_domains, None)}
         for e in args.every:
             for strategy in args.strategies:
@@ -173,7 +173,7 @@ def compare(args, world) -> list[dict]:
             rec.update(split=name, identical=C.identical(res, ref),
                        rel_diff=C.rel_diff(res, ref))
             records.append(rec)
-            if balance and p == max(args.ranks):
+            if balance and p == max(args.procs):
                 slug = name.replace(" ", "_")
                 if balance["strategy"] == "reassign":
                     fig = P.plot_reassignment(res)
@@ -369,7 +369,7 @@ def parser() -> argparse.ArgumentParser:
     ps.add_argument("--seed", type=int, default=0)
     ps.add_argument("--inflow", choices=list(INFLOWS), default="tanh")
     ps.add_argument("--repeat", type=int, default=1, help="take the fastest run")
-    ps.add_argument("--ranks", type=int, nargs="+",
+    ps.add_argument("--procs", type=int, nargs="+",
                     help="processes p, default 1, 2, 4, ... <= mpirun -n")
     ps.add_argument("--n_domains", type=int, help="total, default 2 * max p")
     ps.add_argument("--mfp", type=float, default=1.0,
@@ -404,8 +404,8 @@ if __name__ == "__main__":
 
         world = MPI.COMM_WORLD
         size = world.Get_size()
-        args.ranks = args.ranks or [p for p in (1, 2, 4, 8, 16, 32, 64) if p <= size]
-        assert max(args.ranks) <= size, "Start mpirun with at least max(--ranks) ranks"
+        args.procs = args.procs or [p for p in (1, 2, 4, 8, 16, 32, 64) if p <= size]
+        assert max(args.procs) <= size, "Start mpirun with at least max(--procs) processes"
 
         info = C.start_mpi(world)
         records = EXPERIMENTS[args.experiment](args, world)

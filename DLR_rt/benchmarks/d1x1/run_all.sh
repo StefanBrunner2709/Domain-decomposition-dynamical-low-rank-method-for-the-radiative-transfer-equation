@@ -121,12 +121,12 @@ for group in "${SELECTED[@]}"; do
             --Nx 512 --Nmu 128 --tol 1e-7 --repeat 3 --t_f 0.5 --inflow tanh
         # More subdomains per process, 8 processes
         run domains_tanh_Nx2048 $MPIRUN -n 8 $PY -m $B.scaling domains \
-            $STD --t_f 0.5 --inflow tanh --ranks 8
+            $STD --t_f 0.5 --inflow tanh --procs 8
         # Smaller subdomains at the boundaries or in the middle
         run asymmetric_tanh_Nx2048 $MPIRUN -n 8 $PY -m $B.scaling asymmetric \
-            $STD --t_f 0.5 --inflow tanh --ranks 8
+            $STD --t_f 0.5 --inflow tanh --procs 8
         run asymmetric_beam_Nx2048 $MPIRUN -n 8 $PY -m $B.scaling asymmetric \
-            $STD --t_f 1.0 --inflow beam --ranks 8
+            $STD --t_f 1.0 --inflow beam --procs 8
         ;;
 
     balancing)
@@ -140,16 +140,16 @@ for group in "${SELECTED[@]}"; do
         run compare_reassign_tanh_Nx2048_n32 $MPIRUN -n $NP $PY -m $B.balancing \
             compare --strategies reassign \
             --Nx 2048 --Nmu 64 --tol 1e-8 --repeat 3 --t_f 1.5 --inflow tanh \
-            --n_domains 32 --ranks 1 8 16 --every 25 100 --suffix _tf15_tol8
+            --n_domains 32 --procs 1 8 16 --every 25 100 --suffix _tf15_tol8
         run compare_reassign_beam_Nx2048_n64 $MPIRUN -n $NP $PY -m $B.balancing \
             compare --strategies reassign \
             --Nx 2048 --Nmu 64 --tol 1e-8 --repeat 3 --t_f 1.5 --inflow beam \
-            --n_domains 64 --ranks 1 8 16 --every 25 100 --eps 0.10 \
+            --n_domains 64 --procs 1 8 16 --every 25 100 --eps 0.10 \
             --suffix _tf15_tol8
         # All three strategies: few large subdomains with high ranks (mfp 5)
         run compare_all_Nx2048_n8 $MPIRUN -n 8 $PY -m $B.balancing compare \
             --Nx 2048 --Nmu 128 --n_domains 8 --mfp 5 --every 50 \
-            --ranks 1 2 4 8
+            --procs 1 2 4 8
         ;;
 
     presentation)

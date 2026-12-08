@@ -141,11 +141,11 @@ MPIRUN = (shutil.which("mpirun", path=str(Path(sys.executable).parent))
 
 
 @pytest.mark.skipif(MPIRUN is None, reason="mpirun not found")
-@pytest.mark.parametrize("n_ranks", [2, 3, 4])
-def test_mpi_local_setup_end_to_end(n_ranks):
+@pytest.mark.parametrize("n_procs", [2, 3, 4])
+def test_mpi_local_setup_end_to_end(n_procs):
     pytest.importorskip("mpi4py")
     out = subprocess.run(
-        [MPIRUN, "-n", str(n_ranks), sys.executable, "-m",
+        [MPIRUN, "-n", str(n_procs), sys.executable, "-m",
          "DLR_rt.tests.mpi_local_setup_check"],
         capture_output=True, text=True, timeout=300,
         cwd=Path(__file__).resolve().parents[2],

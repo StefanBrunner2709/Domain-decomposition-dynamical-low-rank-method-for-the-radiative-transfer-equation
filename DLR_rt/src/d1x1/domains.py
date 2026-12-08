@@ -80,15 +80,15 @@ class RunResult:
     snap_f: list[np.ndarray] = field(default_factory=list)  # full f at each snapshot
     runtime: float = 0.0  # wall time of the time loop in seconds
     owner: list[int] = field(default_factory=list)  # MPI: [domain] -> rank
-    rank_timings: list[dict] = field(default_factory=list)  # MPI: [rank] -> exchange
+    proc_timings: list[dict] = field(default_factory=list)  # MPI: [rank] -> exchange
     # MPI: [rank] -> time in block_step. With dynamic balancing the subdomains (and
     # their timers) move between ranks, then only this is the busy time of a rank
-    rank_busy: list[float] = field(default_factory=list)
+    proc_busy: list[float] = field(default_factory=list)
     balance: dict = field(default_factory=dict)  # MPI: balancer.summary(), if used
     # MPI: busy time per window. A window = busy_every time steps; by default the
     # update window of the balancer (busy_every = balancer.every), so window k is the
     # time between rebalance k and k + 1. busy_hist[rank][k] is the cumulative time in
-    # block_step of that rank up to the end of window k (same as rank_busy, but
+    # block_step of that rank up to the end of window k (same as proc_busy, but
     # sampled), busy_t[k] the simulation time at the end of window k. The busy time
     # of window k alone is busy_hist[rank][k] - busy_hist[rank][k - 1].
     busy_t: list[float] = field(default_factory=list)
@@ -108,18 +108,18 @@ class RunResult:
         """Full f on all subdomains of this result glued together in x."""
         return np.concatenate([lr.full() for lr in self.lrs], axis=0)
 
-    def timings_per_rank(self) -> list[dict]:
+    def timings_per_proc(self) -> list[dict]:
         """
         Timings summed over the subdomains of each MPI rank, plus its exchange.
 
         Serial: one entry, the sum over all subdomains.
         """
         owner = self.owner or [0] * self.n_domains
-        per_rank = [dict(tim) for tim in self.rank_timings] or [{}]
+        per_proc = [dict(tim) for tim in self.proc_timings] or [{}]
         for o, tim in zip(owner, self.timings):
             for phase, seconds in tim.items():
-                per_rank[o][phase] = per_rank[o].get(phase, 0.0) + seconds
-        return per_rank
+                per_proc[o][phase] = per_proc[o].get(phase, 0.0) + seconds
+        return per_proc
 
     def save(self, path: Path):
         """Save f, rank history and snapshots, load again with np.load."""

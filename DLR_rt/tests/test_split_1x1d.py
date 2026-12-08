@@ -34,7 +34,7 @@ from DLR_rt.tests.balancing_helpers import (  # noqa: E402
     glued_subs,
     l2,
     orthonormal,
-    run_ranks,
+    run_procs,
     run_serial,
     subs_of,
     synthetic,
@@ -107,7 +107,7 @@ def run_split_balancer(p, start, lrs, grids, steps, busy, **kw):
             add_busy(subs, busy(step, subs))
             subs = bal.step(step, 0.01 * step, subs)
         return bal, subs
-    return run_ranks(p, fn)
+    return run_procs(p, fn)
 
 
 def check_consistent(out, lrs, grids, f_tol):
@@ -202,7 +202,7 @@ def test_integrate_mpi_with_splits_close_to_serial():
                             progress=False, balancer=bal)
         return res, bal
 
-    out = run_ranks(3, fn, timeout=120)
+    out = run_procs(3, fn, timeout=120)
     res = [r for r, _ in out]
     bal = out[0][1]
     ser = run_serial(Nx, n0, t_f)

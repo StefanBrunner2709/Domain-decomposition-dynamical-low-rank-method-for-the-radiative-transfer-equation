@@ -38,6 +38,34 @@ def _qr(A: np.ndarray):
     raise ValueError(f"QR_BACKEND must be 'scipy' or 'numpy', not {QR_BACKEND!r}")
 
 
+def _orthonormal_new_columns(B: np.ndarray, X: np.ndarray, w: float) -> np.ndarray:
+    """
+    New columns X made orthonormal to the basis B and among themselves.
+
+    B is already orthonormal in the w-weighted inner product (B^T B w = I), so only
+    the new columns are orthogonalised against it: classical Gram-Schmidt twice
+    (once loses orthogonality in floating point; twice is enough, also for a column
+    inside span(B) up to round-off), then a small QR of the n x r_new block instead
+    of a QR of the whole basis [B, X].
+
+    A column with (almost) nothing left after the projection (exactly inside
+    span(B), or zero) cannot be normalised to a direction orthogonal to B. Only
+    then the new columns come from a QR of the whole [B, X] (Householder, always
+    orthonormal), as before. Returns the new columns with the same weighting as B.
+    """
+    sw = np.sqrt(w)
+    X = np.array(X, dtype=float)
+    norm0 = np.linalg.norm(X, axis=0)
+    for _ in range(2):
+        X -= B @ (B.T @ X * w)
+    if np.any(np.linalg.norm(X, axis=0) <= 1e-10 * norm0):
+        Q = _qr(np.hstack((B, X)) * sw)[0][:, B.shape[1]:]
+    else:
+        Q, _ = _qr(X * sw)
+    return Q / sw
+
+
+
 @dataclass
 class LR:
     """f = U S V^T, U: (Nx, r), S: (r, r), V: (Nmu, r)."""
@@ -207,29 +235,24 @@ def add_basis(lr: LR, grid, F_b: np.ndarray, tol: float,
     Extend the basis by the dominant directions of the inflow F_b.
 
     V gets the right singular vectors of F_b with singular value above tol (scaled),
-    U as many random vectors from rng, S is padded with zeros, so f does not change.
+    U as many random vectors from rng. U and V are already orthonormal, so only the
+    r_b new columns are orthogonalised against them (_orthonormal_new_columns), and
+    S is padded with zeros: f = U S V^T does not change.
     Give every subdomain its own rng, then the result does not depend on the order
     in which the subdomains are updated (serial vs. MPI).
     """
-    X, sing_val, QT = np.linalg.svd(F_b, full_matrices=False)
+    _, sing_val, QT = np.linalg.svd(F_b, full_matrices=False)
     sing_val *= np.sqrt(grid.dx * grid.dmu)
-    QT /= np.sqrt(grid.dmu)
+    thr = tol * np.sqrt(grid.Nx * grid.Nmu * (grid.dx * grid.dmu))
+    r_b = min(int(np.sum(sing_val > thr)), grid.Nmu - lr.r)  # rank <= Nmu
+    if r_b == 0:
+        return lr
 
-    r_b = np.sum(sing_val > tol * np.sqrt(grid.Nx * grid.Nmu * (grid.dx * grid.dmu)))
-    r_b = min(r_b, grid.Nmu - lr.r)  # the rank cannot exceed Nmu
-
-    U = np.concatenate((lr.U, rng.random((grid.Nx, r_b))), axis=1)
-    V = np.concatenate((lr.V, QT.T[:, :r_b]), axis=1)
+    V_new = _orthonormal_new_columns(lr.V, QT[:r_b].T, grid.dmu)
+    U_new = _orthonormal_new_columns(lr.U, rng.random((grid.Nx, r_b)), grid.dx)
     S = np.zeros((lr.r + r_b, lr.r + r_b))
     S[:lr.r, :lr.r] = lr.S
-
-    U, R_U = _qr(U)
-    U /= np.sqrt(grid.dx)
-    R_U *= np.sqrt(grid.dx)
-    V, R_V = _qr(V)
-    V /= np.sqrt(grid.dmu)
-    R_V *= np.sqrt(grid.dmu)
-    return LR(U, R_U @ S @ R_V.T, V)
+    return LR(np.hstack((lr.U, U_new)), S, np.hstack((lr.V, V_new)))
 
 
 def drop_basis(lr: LR, grid, tol: float, min_rank: int | None = None) -> LR:

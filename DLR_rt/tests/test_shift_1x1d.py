@@ -26,7 +26,7 @@ from DLR_rt.tests.balancing_helpers import (  # noqa: E402
     glued,
     glued_subs,
     orthonormal,
-    run_ranks,
+    run_procs,
     subs_of,
     synthetic,
 )
@@ -138,7 +138,7 @@ def test_apply_shifts_preserves_f(p, rows):
         return apply_shifts(comm, subs_of(lrs[k:k + 1], grids[k:k + 1]), rows,
                             drop_tol=None)
 
-    out = run_ranks(p, fn)
+    out = run_procs(p, fn)
     subs = [s for local in out for s in local]
     f_new, X_new = glued_subs(subs)
     f, X = glued(lrs, grids)
@@ -163,7 +163,7 @@ def test_step_moves_rows_from_the_slow_rank():
         subs[0].timer.times["PSI"] = busy[k]  # 10 steps later
         return bal, bal.step(10, 0.1, subs)
 
-    out = run_ranks(2, fn)
+    out = run_procs(2, fn)
     bal = out[0][0]
     (t, k, s), = bal.shifts
     assert (t, k) == (0.1, 0) and s > 0  # rows from rank 0 to rank 1
@@ -196,7 +196,7 @@ def test_integrate_mpi_with_shifts_close_to_serial():
                             progress=False, balancer=bal)
         return res, bal
 
-    out = run_ranks(2, fn, timeout=120)
+    out = run_procs(2, fn, timeout=120)
     res = [r for r, _ in out]
     bal = out[0][1]
     grids, lrs, rngs = setup_domains(Nx, Nmu, 5, 2)

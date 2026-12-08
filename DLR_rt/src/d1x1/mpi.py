@@ -102,7 +102,7 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
     split) nothing is sampled unless busy_every is given; pass the same value as the
     balanced runs to compare both on the same windows.
 
-    Why per window: rank_busy only gives the total over the whole run. A rank that
+    Why per window: proc_busy only gives the total over the whole run. A rank that
     is overloaded in one window and underloaded in the next looks balanced in the
     total, but it still made the others wait in every step of the overloaded window
     (the edge exchange synchronises the ranks every step). See
@@ -125,13 +125,13 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
     from_left = np.empty(grids[0].Nmu)
     from_right = np.empty(grids[-1].Nmu)
 
-    rank_timer = PhaseTimer()  # exchange and rebalance of this rank
-    rank_busy = 0.0  # time in block_step of this rank, whatever subdomains it has
+    proc_timer = PhaseTimer()  # exchange and rebalance of this rank
+    proc_busy = 0.0  # time in block_step of this rank, whatever subdomains it has
     t = 0.0
     step = 0
     time = [t]
     snap_t, snap_f = [], []
-    busy_t, busy_hist = [], []  # end time and cumulative rank_busy of every window
+    busy_t, busy_hist = [], []  # end time and cumulative proc_busy of every window
 
     # Load of this rank in every step: summed r and grid points of the subdomains it
     # held, recorded here because the balancer may move or reshape them later
@@ -160,7 +160,7 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
             if balancer is not None:
                 # Every rank keeps a non-empty contiguous block, so the neighbour
                 # ranks and the exchange buffers (length Nmu) stay the same
-                with rank_timer("rebalance"):
+                with proc_timer("rebalance"):
                     subs = balancer.step(step, t, subs)
 
             lrs = [s.lr for s in subs]
@@ -168,18 +168,18 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
             waited = 0.0  # time spent in wait() inside block_step, not busy time
             if use_neighbours and overlap:
                 # _send_bufs: keep the sent rows alive until Waitall
-                with rank_timer("exchange"):
+                with proc_timer("exchange"):
                     reqs, _send_bufs = post_edges(comm, lrs, left_nb, right_nb,
                                                   from_left, from_right)
 
                 def wait(reqs=reqs):
                     nonlocal waited
                     t1 = perf_counter()
-                    with rank_timer("exchange"):
+                    with proc_timer("exchange"):
                         MPI.Request.Waitall(reqs)
                     waited += perf_counter() - t1
             elif use_neighbours:
-                with rank_timer("exchange"):
+                with proc_timer("exchange"):
                     exchange_edges(comm, lrs, left_nb, right_nb, from_left, from_right)
 
             t0 = perf_counter()
@@ -189,14 +189,14 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
                        outer_left=from_left if has_left else None,
                        outer_right=from_right if has_right else None,
                        wait=wait)
-            rank_busy += perf_counter() - t0 - waited
+            proc_busy += perf_counter() - t0 - waited
             t += dt
             step += 1
             time.append(t)
 
             if busy_every and step % busy_every == 0:  # end of a window
                 busy_t.append(t)
-                busy_hist.append(rank_busy)
+                busy_hist.append(proc_busy)
 
             for s, lr in zip(subs, lrs):  # block_step updated lrs in place
                 s.lr = lr
@@ -218,8 +218,8 @@ def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
         snap_f=snap_f,
         runtime=perf_counter() - t_start,
         owner=[rank] * len(subs),
-        rank_timings=[rank_timer.times],
-        rank_busy=[rank_busy],
+        proc_timings=[proc_timer.times],
+        proc_busy=[proc_busy],
         balance=balancer.summary() if balancer is not None else {},
         load_hist=[load_hist],
         points_hist=[points_hist],
@@ -247,8 +247,8 @@ def gather_result(comm, local: RunResult, root: int = 0) -> RunResult | None:
                 for k in range(len(local.snap_f))],
         runtime=max(p.runtime for p in parts),  # slowest rank
         owner=join("owner"),
-        rank_timings=join("rank_timings"),
-        rank_busy=join("rank_busy"),
+        proc_timings=join("proc_timings"),
+        proc_busy=join("proc_busy"),
         balance=local.balance,  # the same on every rank
         busy_t=local.busy_t,  # the same windows on every rank
         busy_hist=join("busy_hist"),  # [rank][window]
@@ -369,7 +369,7 @@ if __name__ == "__main__":
             }
             print(f"\n{mode} vs serial ({n_domains} domains): rel. L2 {d_geom:.1e}, "
                   f"serial {n_domains} vs {2 * n_domains} domains: {d_ref:.1e}")
-            print(f"  busy per rank {[round(b, 3) for b in res.rank_busy]} s, "
+            print(f"  busy per rank {[round(b, 3) for b in res.proc_busy]} s, "
                   f"speedup vs serial {ser.runtime / res.runtime:.2f}")
             for name, ok in checks.items():
                 print(f"  {name}: {ok}")
@@ -382,7 +382,7 @@ if __name__ == "__main__":
                          and all(map(np.array_equal, res.snap_f, ser.snap_f))
                          and res.rank_hist == ser.rank_hist)
             all_ok = all_ok and identical
-            busy = res.rank_busy  # per rank, correct also if subdomains migrated
+            busy = res.proc_busy  # per rank, correct also if subdomains migrated
             print(f"\n{name}: {size} ranks, {n_domains} domains "
                   f"{[res.owner.count(i) for i in range(size)]}, "
                   f"bit-identical to serial: {identical}, "

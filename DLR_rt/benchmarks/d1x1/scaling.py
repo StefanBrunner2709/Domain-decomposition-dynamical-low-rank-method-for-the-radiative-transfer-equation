@@ -1,8 +1,9 @@
 """
 MPI scaling of the 1x1d domain decomposition.
 
-Note: p is the number of MPI processes (CPU cores), the "ranks" in the records
-(final_ranks, rank_hist) are the low ranks r of the subdomains.
+Note: p is the number of MPI processes (CPU cores), everything per process is
+named proc_* (proc_load, proc_balance, ...). "rank" in the records (final_ranks,
+rank_hist) is always the low rank r of the subdomains.
 
     mpirun -n 16 python -m DLR_rt.benchmarks.d1x1.scaling strong --inflow beam
     mpirun -n 16 python -m DLR_rt.benchmarks.d1x1.scaling weak
@@ -53,11 +54,11 @@ def tag(args) -> str:
 ### Experiments, collective on all ranks, the records only on rank 0
 
 def strong(args) -> list[dict]:
-    n_domains = args.n_domains or max(args.ranks)
+    n_domains = args.n_domains or max(args.procs)
     # Best serial algorithm for the honest speedup: 1 subdomain on 1 process
     single = C.run_mpi(1, args.Nx, 1, **case(args))
     records, ref = [], None
-    for p in args.ranks:
+    for p in args.procs:
         res = C.run_mpi(p, args.Nx, n_domains, **case(args))
         if res is None:
             continue
@@ -68,25 +69,25 @@ def strong(args) -> list[dict]:
         rec.update(identical=C.identical(res, ref), t_single=t_single,
                    speedup_vs_single=t_single / rec["time_per_step"])
         records.append(rec)
-        if p == max(args.ranks):
+        if p == max(args.procs):
             C.plot_details(res, f"bench_strong_{tag(args)}_p{p}")
     return records
 
 
 def weak(args) -> list[dict]:
     records = []
-    for p in args.ranks:
+    for p in args.procs:
         Nx, n_domains = args.Nx * p, (args.n_domains or 1) * p
         res = C.run_mpi(p, Nx, n_domains, **case(args))
         if res is not None:
             records.append(C.summary(res, p, Nx, n_domains))
-            if p == max(args.ranks):
+            if p == max(args.procs):
                 C.plot_details(res, f"bench_weak_{tag(args)}_p{p}")
     return records
 
 
 def domains(args) -> list[dict]:
-    p = max(args.ranks)
+    p = max(args.procs)
     records = []
     for n_domains in args.domains or [p, 2 * p, 4 * p, 8 * p]:
         res = C.run_mpi(p, args.Nx, n_domains, **case(args))
@@ -118,7 +119,7 @@ def asymmetric(args) -> list[dict]:
 
     Every layout is also run on 1 process, it has to be bit-identical.
     """
-    p = max(args.ranks)
+    p = max(args.procs)
     n_domains = args.n_domains or p
     layouts = {"even": None,
                "boundary": layout_sizes(args.Nx, n_domains, "boundary"),
@@ -156,10 +157,10 @@ def overlap(args) -> list[dict]:
     something to compute while the rows travel. Two records per p (overlap False,
     True), the overlap run has to be bit-identical to the blocking one.
     """
-    n_domains = args.n_domains or 4 * max(args.ranks)
+    n_domains = args.n_domains or 4 * max(args.procs)
     kw = {**case(args), "repeat": 1}
     records = []
-    for p in args.ranks:
+    for p in args.procs:
         best, runtimes = {}, {False: [], True: []}
         for k in range(args.repeat):
             for ov in ((False, True) if k % 2 == 0 else (True, False)):
@@ -257,7 +258,7 @@ def plot_asymmetric(records: list[dict], name: str):
     markers = ["o", "s", "^"]
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.5))
     for i, rec in enumerate(records):
-        axes[0].plot(rec["t_hist"], rec["rank_balance"], f"C{i}", ls=styles[i], lw=2,
+        axes[0].plot(rec["t_hist"], rec["proc_balance"], f"C{i}", ls=styles[i], lw=2,
                      label=rf"{rec['layout']} (busy $\mathcal{{E}}$ = "
                            rf"{rec['balance']:.2f})")
         axes[1].plot(range(rec["p"]), rec["busy"], f"C{i}", ls=styles[i], lw=2,
@@ -331,8 +332,8 @@ def plot_compare(Nx: int, suffix: str = ""):
             continue
         records = C.load_json(path.stem)["records"]
         rec = records[-1]
-        ax.plot(rec["t_hist"], rec["rank_imbalance"], f"C{i}", lw=2, label=inflow)
-        ax_E.plot(rec["t_hist"], rec["rank_balance"], f"C{i}", lw=2,
+        ax.plot(rec["t_hist"], rec["proc_imbalance"], f"C{i}", lw=2, label=inflow)
+        ax_E.plot(rec["t_hist"], rec["proc_balance"], f"C{i}", lw=2,
                   label=rf"{inflow} (busy $\mathcal{{E}}$ = {rec['balance']:.2f})")
         print(f"{inflow:>12} {rec['p']:>3} {rec['imbalance']:>15.2f} "
               f"{rec['balance']:>7.2f} "
@@ -369,7 +370,7 @@ def parser() -> argparse.ArgumentParser:
     ps.add_argument("--seed", type=int, default=0)
     ps.add_argument("--inflow", choices=list(INFLOWS), default="tanh")
     ps.add_argument("--repeat", type=int, default=1, help="take the fastest run")
-    ps.add_argument("--ranks", type=int, nargs="+",
+    ps.add_argument("--procs", type=int, nargs="+",
                     help="processes p, default 1, 2, 4, ... <= mpirun -n")
     ps.add_argument("--n_domains", type=int,
                     help="strong/asymmetric: total (default max p), weak: per process")
@@ -394,8 +395,8 @@ if __name__ == "__main__":
 
         world = MPI.COMM_WORLD
         size = world.Get_size()
-        args.ranks = args.ranks or [p for p in (1, 2, 4, 8, 16, 32, 64) if p <= size]
-        assert max(args.ranks) <= size, "Start mpirun with at least max(--ranks) ranks"
+        args.procs = args.procs or [p for p in (1, 2, 4, 8, 16, 32, 64) if p <= size]
+        assert max(args.procs) <= size, "Start mpirun with at least max(--procs) processes"
 
         info = C.start_mpi(world)
         records = EXPERIMENTS[args.experiment](args)

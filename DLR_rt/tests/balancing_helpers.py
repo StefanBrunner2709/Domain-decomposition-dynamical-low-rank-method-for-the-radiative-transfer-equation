@@ -1,7 +1,7 @@
 """
 Shared helpers for the balancing tests (not collected by pytest).
 
-ThreadComm / run_ranks: the collective MPI calls (allgather, alltoall, allreduce,
+ThreadComm / run_procs: the collective MPI calls (allgather, alltoall, allreduce,
 Sendrecv) on fake ranks in threads, without mpirun.
 """
 import copy
@@ -63,7 +63,7 @@ class ThreadComm:
         self._exchange(None)
 
 
-def run_ranks(p, fn, timeout=10):
+def run_procs(p, fn, timeout=10):
     """Run fn(comm) on p fake ranks in parallel, returns the results by rank."""
     shared = dict(buf=[None] * p, barrier=threading.Barrier(p, timeout=timeout))
     results, errors = [None] * p, []

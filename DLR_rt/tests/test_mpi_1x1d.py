@@ -39,7 +39,7 @@ def test_neighbours():
 
 
 @pytest.mark.skipif(MPIRUN is None, reason="mpirun not found")
-@pytest.mark.parametrize("n_ranks, args", [
+@pytest.mark.parametrize("n_procs, args", [
     (2, ["2"]),               # one subdomain per rank
     (2, ["5"]),               # uneven blocks 3 + 2
     (3, ["8", "brute"]),      # optimal split from measured weights
@@ -48,9 +48,9 @@ def test_neighbours():
     (3, ["3", "split"]),      # SplitBalancer, close to serial instead of identical
     (3, ["3", "shift"]),      # ShiftBalancer, close to serial
 ])
-def test_mpi_matches_serial(n_ranks, args):
+def test_mpi_matches_serial(n_procs, args):
     out = subprocess.run(
-        [MPIRUN, "-n", str(n_ranks), sys.executable, "-m", "DLR_rt.src.d1x1.mpi",
+        [MPIRUN, "-n", str(n_procs), sys.executable, "-m", "DLR_rt.src.d1x1.mpi",
          *args],
         capture_output=True, text=True, timeout=300,
         cwd=Path(__file__).resolve().parents[2],

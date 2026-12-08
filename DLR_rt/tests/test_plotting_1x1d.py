@@ -20,7 +20,7 @@ def res():
     res = integrate_serial(lrs, grids, rngs, t_f=0.15, dt=1e-3, tol_sing_val=1e-5,
                            drop_tol=1e-5, inflow=beam, progress=False)
     res.owner = [0, 0, 0, 1, 1, 2, 2, 2]
-    res.rank_timings = [{"exchange": 0.1}, {"exchange": 0.2}, {"exchange": 0.05}]
+    res.proc_timings = [{"exchange": 0.1}, {"exchange": 0.2}, {"exchange": 0.05}]
     res.balance = dict(name="reassign", every=10, n_changes=2, n_moved=3,
                        history=HISTORY)
     return res
@@ -35,7 +35,7 @@ def tmp_plots(tmp_path, monkeypatch):
 
 def test_helpers(res):
     assert len(P.interfaces(res)) == 7
-    assert P.rank_blocks(res) == [3, 5]
+    assert P.proc_blocks(res) == [3, 5]
     t, R = P.rank_matrix(res, [0.0, 0.15])
     assert R.shape == (2, 8) and t[0] == 0.0
 
@@ -55,7 +55,7 @@ def test_owner_matrix_and_bounds_steps():
     lambda ax, res: P.plot_rank_history(ax, res),
     lambda ax, res: P.plot_rank_history(ax, res, max_legend=4),  # colour bar
     lambda ax, res: P.plot_rank_snapshots(ax, res, np.linspace(0, 0.15, 4)),
-    lambda ax, res: P.plot_timings_per_rank(ax, res),
+    lambda ax, res: P.plot_timings_per_proc(ax, res),
     lambda ax, res: P.plot_error_over_time(
         ax, np.arange(3), {"zero": np.zeros(3), "dd": np.array([1e-6, 1e-5, 1e-4])}),
 ])
