@@ -98,7 +98,7 @@ def measure(Nx, Nmu, n_domains=1, tol=1e-5, t_f=0.2, cfl=0.25, r0=5, seed=0,
 
 
 def measure_eps(eps, inflow, Nx=256, Nmu=128, tol=1e-6, cfl=0.25, r0=5, seed=0,
-                T_par=0.5, T_kin=1.0, n_snap=40, conservative=True) -> dict:
+                T_par=0.5, T_kin=1.0, n_snap=40) -> dict:
     """
     One run with coeff = 1/eps: speed 1/eps, scattering rate 1/eps^2, mean free
     path eps (domain length 1), optical thickness 1/eps.
@@ -111,15 +111,15 @@ def measure_eps(eps, inflow, Nx=256, Nmu=128, tol=1e-6, cfl=0.25, r0=5, seed=0,
     The rank is measured independent of the min_rank floor of drop_basis: rank_eff
     is the drop_basis criterion on the singular values of f (= those of S).
 
-    conservative: mu weights with sum 2 (C.conservative_mu). With the default weights
-    f grows like exp(t / (eps^2 (Nmu - 1))), e.g. a factor 1e13 at eps = 0.01.
+    Needs the mu weights 2/Nmu of Grid_1x1d: with 2/(Nmu - 1) f would grow like
+    exp(t / (eps^2 (Nmu - 1))), e.g. a factor 1e13 at eps = 0.01.
     """
     t_f = max(T_par, T_kin * eps)
     dt = C.dt_eps(Nx, cfl, eps)
     n_steps = int(np.ceil(t_f / dt))
     res = C.run_serial(Nx, 1, Nmu=Nmu, r=r0, t_f=t_f, cfl=cfl, tol=tol, seed=seed,
                        inflow=inflow, coeffs=[1.0 / eps], dt=dt, warmup=False,
-                       conservative=conservative, snap_every=max(1, n_steps // n_snap))
+                       snap_every=max(1, n_steps // n_snap))
     g, lr = res.grids[0], res.lrs[0]
     threshold = C.drop_threshold(g.Nx, g.Nmu, g.dx, g.dmu, tol)
     steps = len(res.time) - 1
@@ -136,7 +136,7 @@ def measure_eps(eps, inflow, Nx=256, Nmu=128, tol=1e-6, cfl=0.25, r0=5, seed=0,
 
     return dict(
         eps=eps, inflow=inflow, Nx=Nx, Nmu=Nmu, dx=g.dx, tol=tol, cfl=cfl, r0=r0,
-        t_f=t_f, dt=dt, steps=steps, runtime=res.runtime, conservative=conservative,
+        t_f=t_f, dt=dt, steps=steps, runtime=res.runtime,
         t_step=res.runtime / steps,
         # inflow <= 1: a larger f means the run blew up
         finite=bool(np.isfinite(f).all() and np.abs(f).max() < 1.5),

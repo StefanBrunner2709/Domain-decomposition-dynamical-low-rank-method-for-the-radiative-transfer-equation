@@ -60,7 +60,11 @@ class Grid_1x1d:
             )  # For mu we don't have boundary conditions
 
         self.dx = self.X[1] - self.X[0]
-        self.dmu = self.MU[1] - self.MU[0]
+
+
+        # mu weight 2/Nmu instead of Mu[1] - Mu[0] = 2/(Nmu-1) to have sum of weights = 2 (because MU contains both endpoints -1 and 1)
+
+        self.dmu = 2.0 / self.Nmu  # replaces dmu
         self.coeff = _coeff
 
     def split(self, _coeff_left=None, _coeff_right=None):
@@ -471,3 +475,21 @@ class Grid_2x1d:
 
 
         return subgrids
+
+if __name__ == "__main__":
+    grid = Grid_1x1d(10, 10)
+    Nmu = grid.Nmu
+    ones = np.ones(Nmu)
+
+    w_old = grid.dmu                 # 2/(Nmu-1)
+    w_new = 2.0 / Nmu                # replaces dmu, the fix
+    print("MU grid:", grid.MU)
+    print("old weight:", w_old, " sum:", np.sum(w_old * ones))   # 2*Nmu/(Nmu-1) = 2.222
+    print("new weight:", w_new, " sum:", np.sum(w_new * ones))   # 2.0
+    print("as a factor on the old weight:", w_old * (Nmu - 1) / Nmu)  # = w_new
+
+    # Then for the discrete scattering L_h = (w/2) 1 1^T - I its eigenvalue on the isotropi f=1
+    for name, w in [("old", w_old), ("new", w_new)]:
+        L = 0.5 * w * np.outer(ones, ones) - np.eye(Nmu)
+        print(name, "L_h @ 1 =", (L @ ones)[0],          # old: 1/(Nmu-1) = 0.111, new: 0
+              " eigenvalues:", np.round(np.sort(np.linalg.eigvalsh(L))[[0, -1]], 4))

@@ -50,7 +50,6 @@ def measure(inflow: str, eps: float, layout: str, Nmu: int = 128, tol: float = 1
     Nx, n = sum(sizes), len(sizes)
     grids, lrs, rngs = setup_domains(Nx, Nmu, 5, n, seed, coeffs=[1.0 / eps] * n,
                                      sizes=sizes)
-    C.conservative_mu(grids, lrs)
     dt = C.dt_of(Nx, cfl) if eps == 1.0 else C.dt_eps(Nx, cfl, eps)
     t_f = max(1.0, eps)
     timers = [PhaseTimer() for _ in lrs]

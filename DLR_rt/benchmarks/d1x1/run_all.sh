@@ -148,7 +148,7 @@ for group in "${SELECTED[@]}"; do
             --suffix _tf15_tol8
         # All three strategies: few large subdomains with high ranks (mfp 5)
         run compare_all_Nx2048_n8 $MPIRUN -n 8 $PY -m $B.balancing compare \
-            --Nx 2048 --Nmu 128 --n_domains 8 --mfp 5 --conservative --every 50 \
+            --Nx 2048 --Nmu 128 --n_domains 8 --mfp 5 --every 50 \
             --ranks 1 2 4 8
         ;;
 

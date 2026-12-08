@@ -21,7 +21,7 @@ compare:  the static even split vs. the dynamic strategies of
           run (column 'identical'), split / shift only close to it ('rel. diff').
 
     mpirun -n 8 python -m DLR_rt.benchmarks.d1x1.balancing compare --Nx 2048 \
-        --Nmu 128 --n_domains 8 --mfp 5 --conservative --every 50
+        --Nmu 128 --n_domains 8 --mfp 5 --every 50
 
 --eps is the tolerated imbalance of the balancers (default: each strategy's own),
 --mfp the mean free path (coeff = 1/mfp, larger: higher ranks), t_f default
@@ -53,7 +53,7 @@ def case(args) -> dict:
     """Keyword arguments of C.run_mpi that are the same for all runs."""
     return dict(Nmu=args.Nmu, r=args.r, t_f=args.t_f, cfl=args.cfl, tol=args.tol,
                 seed=args.seed, inflow=args.inflow, repeat=args.repeat,
-                eps=args.mfp, conservative=args.conservative)
+                eps=args.mfp)
 
 
 def tag(args) -> str:
@@ -374,8 +374,6 @@ def parser() -> argparse.ArgumentParser:
     ps.add_argument("--n_domains", type=int, help="total, default 2 * max p")
     ps.add_argument("--mfp", type=float, default=1.0,
                     help="mean free path, coeff = 1/mfp (larger: higher ranks)")
-    ps.add_argument("--conservative", action="store_true",
-                    help="mu weights with sum 2 (C.conservative_mu)")
     ps.add_argument("--strategies", nargs="+", choices=STRATEGIES,
                     default=list(STRATEGIES), help="compare: which balancers")
     ps.add_argument("--every", type=int, nargs="+", default=[50],

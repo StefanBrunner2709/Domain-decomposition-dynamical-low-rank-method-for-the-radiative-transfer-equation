@@ -230,21 +230,6 @@ def window_imbalance(res: RunResult) -> tuple[list[float], float]:
     return (mx / mean).tolist(), float(mx.sum() / mean.sum())
 
 
-def conservative_mu(grids, lrs):
-    """
-    Use mu weights 2 / Nmu (sum 2) instead of grid.dmu = 2 / (Nmu - 1) (sum
-    2 Nmu / (Nmu - 1)), in place. With the default weights the discrete scattering
-    1/eps^2 (1/2 int f dmu - f) has the eigenvalue 1/(eps^2 (Nmu - 1)) > 0 for the
-    isotropic mode: f grows like exp(t / (eps^2 (Nmu - 1))), which dominates for
-    small eps. U S V^T and V^T V dmu = I stay the same.
-    """
-    for g, lr in zip(grids, lrs):
-        new = 2.0 / g.Nmu
-        lr.V *= np.sqrt(g.dmu / new)
-        lr.S *= np.sqrt(new / g.dmu)
-        g.dmu = new
-
-
 def singular_values(f: np.ndarray, dx: float, dmu: float) -> np.ndarray:
     """Singular values of f in the weighted L2 norm (= those of S for f = U S V^T)."""
     return np.linalg.svd(f * np.sqrt(dx * dmu), compute_uv=False)
@@ -273,7 +258,7 @@ def run_serial(Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float, cfl: fl
                tol: float, seed: int = 0, inflow: str = "tanh",
                sizes: list[int] | None = None,
                coeffs: list[float] | None = None,
-               dt: float | None = None, conservative: bool = False,
+               dt: float | None = None,
                local_ic: bool = False, repeat: int = 1, warmup: bool = True,
                **kw) -> RunResult:
     """
@@ -281,7 +266,6 @@ def run_serial(Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float, cfl: fl
 
     Returns the fastest run, all runtimes in .extra["runtimes"].
     coeffs: 1/eps per subdomain, None is the default 1. dt: None is dt_of(Nx, cfl).
-    conservative: mu weights with sum 2, see conservative_mu (needed for small eps).
     local_ic: initial condition from one generator per subdomain, see setup_domains
     (same result as False for the current initial condition with S = 0).
     kw go to integrate_serial, e.g. use_neighbours or snap_every.
@@ -291,8 +275,6 @@ def run_serial(Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float, cfl: fl
     def once():
         grids, lrs, rngs = setup_domains(Nx, Nmu, r, n_domains, seed, sizes=sizes,
                                          coeffs=coeffs, local_ic=local_ic)
-        if conservative:
-            conservative_mu(grids, lrs)
         return integrate_serial(lrs, grids, rngs, t_f, step, tol, tol,
                                 inflow=INFLOWS[inflow], progress=False, **kw)
 
@@ -307,7 +289,7 @@ def run_serial(Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float, cfl: fl
 def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
             cfl: float, tol: float, seed: int = 0, inflow: str = "tanh",
             sizes: list[int] | None = None, bounds: list[int] | None = None,
-            balance: dict | None = None, eps: float = 1.0, conservative: bool = False,
+            balance: dict | None = None, eps: float = 1.0,
             repeat: int = 1, warmup: bool = True, comm=None, local_ic: bool = False,
             **kw) -> RunResult | None:
     """
@@ -319,7 +301,6 @@ def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
     keys are the parameters of that balancer (eps, drop_tol, min_size, ...), see
     DLR_rt.src.d1x1.balancing. Starts from bounds, a new balancer for every run.
     eps: mean free path, coeff = 1/eps on all subdomains, dt = dt_eps (dt_of for 1).
-    conservative: mu weights with sum 2, see conservative_mu.
     local_ic: every rank builds only its own subdomains, with the initial condition
     from one generator per subdomain (see setup_domains). Needed for large Nx. The
     initial basis differs from local_ic=False, but with S = 0 in the initial
@@ -355,8 +336,6 @@ def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
                 grids, lrs, rngs = setup_domains(Nx, Nmu, r, n_domains, seed,
                                                  sizes=sizes, coeffs=coeffs)
                 grids, lrs, rngs = grids[mine], lrs[mine], rngs[mine]
-            if conservative:
-                conservative_mu(grids, lrs)  # per subdomain, works on the own block
             bal = make_balancer(comm=sub, bounds=start, **balance) if balance else None
             sub.Barrier()
             return integrate_mpi(lrs, grids, rngs, t_end, dt, sub,

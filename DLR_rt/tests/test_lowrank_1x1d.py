@@ -99,15 +99,17 @@ def test_drop_basis_min_rank_and_truncation():
     np.testing.assert_allclose(small.full(), lr.full(), rtol=0, atol=1e-12)
 
 
-def test_psi_step_constant_state():
+@pytest.mark.parametrize("coeff", [1.0, 20.0])  # eps = 1 and eps = 0.05
+def test_psi_step_constant_state(coeff):
     """
-    f = c(t) uniform, inflow c(t) on both sides: no transport, only scattering.
+    f = c uniform, inflow c on both sides: no transport, only scattering.
 
-    MU includes both endpoints, so sum(dmu) = 2 Nmu / (Nmu - 1) instead of 2 and
-    the discrete scattering 1/2 int f dmu - f is c / (Nmu - 1), not 0.
-    f has to stay uniform and grow as exp(t / (Nmu - 1)).
+    The mu weights sum to 2 (dmu = 2/Nmu), so the discrete scattering
+    1/2 int f dmu - f is 0 for uniform f and f has to stay c exactly. With
+    dmu = 2/(Nmu - 1) it was c/(Nmu - 1) and f grew as exp(coeff^2 t/(Nmu - 1)),
+    for coeff = 20 a factor 1.3 in these 10 steps.
     """
-    grid = Grid_1x1d(64, NMU, 1)
+    grid = Grid_1x1d(64, NMU, 1, _coeff=coeff)
     lr = LR(np.ones((grid.Nx, 1)) / np.sqrt(grid.Nx * grid.dx),
             np.array([[np.sqrt(grid.Nx * grid.dx * grid.Nmu * grid.dmu)]]),
             np.ones((grid.Nmu, 1)) / np.sqrt(grid.Nmu * grid.dmu))
@@ -118,5 +120,4 @@ def test_psi_step_constant_state():
                                                 np.full(NMU, c)), dt)
     f = lr.full()
     np.testing.assert_allclose(f, f[0, 0], rtol=1e-13, atol=0)
-    # growth is 3e-4, the splitting error 2e-7
-    np.testing.assert_allclose(f[0, 0], np.exp(steps * dt / (NMU - 1)), rtol=1e-6)
+    np.testing.assert_allclose(f[0, 0], 1.0, rtol=1e-12)

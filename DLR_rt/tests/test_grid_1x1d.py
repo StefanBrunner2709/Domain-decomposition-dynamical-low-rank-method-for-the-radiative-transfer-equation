@@ -5,6 +5,35 @@ import pytest
 from DLR_rt.src.grid import Grid_1x1d
 
 
+@pytest.mark.parametrize("Nmu", [2, 8, 15, 64])
+def test_mu_weights_sum_to_two(Nmu):
+    """
+    Every mu point has the weight dmu = 2/Nmu, the weights sum to 2 = int_{-1}^{1} dmu.
+    With MU[1] - MU[0] = 2/(Nmu - 1) they would sum to 2 Nmu/(Nmu - 1).
+    The points stay equidistant with both endpoints; subgrids keep the weight.
+    """
+    grid = Grid_1x1d(16, Nmu, 1)
+    assert np.isclose(grid.dmu * grid.Nmu, 2.0, rtol=0, atol=1e-14)
+    assert grid.MU[0] == -1.0 and grid.MU[-1] == 1.0
+    for g in grid.split_n(2):
+        assert g.dmu == grid.dmu
+
+
+def test_discrete_scattering_conserves_mass():
+    """
+    L_h = (dmu/2) 1 1^T - I, the discrete 1/2 int f dmu - f: eigenvalue 0 on the
+    isotropic mode f = 1 (was 1/(Nmu - 1) > 0 with the old weights), -1 on the rest,
+    and sum_k (L_h f)_k dmu = 0 for every f (mass conservation).
+    """
+    grid = Grid_1x1d(16, 16, 1)
+    ones = np.ones(grid.Nmu)
+    L = 0.5 * grid.dmu * np.outer(ones, ones) - np.eye(grid.Nmu)
+    np.testing.assert_allclose(L @ ones, 0.0, atol=1e-14)
+    np.testing.assert_allclose(ones @ L * grid.dmu, 0.0, atol=1e-14)
+    eig = np.linalg.eigvalsh(L)
+    assert eig.max() <= 1e-14 and np.isclose(eig.min(), -1.0)
+
+
 def test_split_n_2_equals_split():
     """split_n(2) gives exactly the same subgrids as split()."""
     grid = Grid_1x1d(256, 64, 5)
