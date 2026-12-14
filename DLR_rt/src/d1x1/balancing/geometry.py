@@ -10,8 +10,7 @@ drop_basis.
 """
 import numpy as np
 
-from DLR_rt.src.d1x1.balancing.state import Subdomain
-from DLR_rt.src.d1x1.domains import PhaseTimer
+from DLR_rt.src.d1x1.domains import Subdomain, Timer
 from DLR_rt.src.d1x1.grid import Grid
 from DLR_rt.src.d1x1.lowrank import LR, drop_basis
 
@@ -99,4 +98,4 @@ def split_sub(s: Subdomain, m: int | None = None, drop_tol: float | None = None)
     hist = s.rank_hist[:-1]
     rng_right = np.random.default_rng(int(s.rng.integers(2**63)))
     return (Subdomain(la, ga, s.rng, s.timer, [*hist, la.r], s.busy0),
-            Subdomain(lb, gb, rng_right, PhaseTimer(), [*hist, lb.r]))
+            Subdomain(lb, gb, rng_right, Timer(), [*hist, lb.r]))

@@ -7,9 +7,9 @@ driven by the measured busy time of the subdomains:
     shift      move grid rows across the rank interfaces
 
     bal = make_balancer("split", comm, bounds, every=50, drop_tol=1e-7)
-    local = integrate_mpi(..., balancer=bal)
+    local = integrate(subs, t_f, dt, comm=comm, balancer=bal)
 
-Pure helpers without MPI: partition (bounds), costmodel, geometry, state.
+Pure helpers without MPI: partition (bounds), costmodel, geometry.
 The balancers are imported lazily, so the pure helpers work without mpi4py.
 """
 STRATEGIES = ("reassign", "split", "shift")

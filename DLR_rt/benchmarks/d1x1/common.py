@@ -35,9 +35,11 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 from DLR_rt.src.d1x1 import plotting as P  # noqa: E402
-from DLR_rt.src.d1x1.domains import RunResult, integrate_serial, setup_domains  # noqa: E402
+from DLR_rt.src.d1x1.domains import setup  # noqa: E402
 from DLR_rt.src.d1x1.inflow import INFLOWS  # noqa: E402
 from DLR_rt.src.d1x1.balancing.partition import even_bounds, slice_of  # noqa: E402
+from DLR_rt.src.d1x1.result import RunResult  # noqa: E402
+from DLR_rt.src.d1x1.solver import integrate  # noqa: E402
 
 from DLR_rt.paths import REPO, data_dir
 ROOT = REPO
@@ -201,12 +203,18 @@ def eff_rank(sigma: np.ndarray, threshold: float) -> int:
     return int(np.argmax(tail < threshold))
 
 
-def window_imbalance(res: RunResult) -> tuple[list[float], float]:
+def window_of(res: RunResult) -> int | None:
+    """Window length in steps: run_mpi(window=...), else the balancer's every."""
+    return getattr(res, "extra", {}).get("window") or res.balance.get("every")
+
+
+def window_imbalance(res: RunResult, every: int | None = None
+                     ) -> tuple[list[float], list[float], float]:
     """
     Load imbalance per measurement window, and the effective imbalance of the run.
 
-    A window is busy_every time steps of integrate_mpi, by default the update window
-    of the balancer (the steps between two rebalances), see RunResult.busy_hist.
+    A window is `every` time steps (default window_of(res), e.g. the steps between
+    two rebalances), summed from the busy time per step of every process.
 
     per window k:  max over the processes of the busy time in window k
                    / mean over the processes of the busy time in window k
@@ -219,15 +227,18 @@ def window_imbalance(res: RunResult) -> tuple[list[float], float]:
     slowest rank. The effective imbalance counts this: it is the runtime lost to
     waiting, as a factor (1 = never waiting, up to the resolution of the windows).
 
-    Returns ([imbalance of every window], effective imbalance); ([], nan) if the run
-    has no busy_hist (busy_every not set and no balancer).
+    Returns ([end time of every window], [imbalance of every window], effective
+    imbalance), only full windows; ([], [], nan) without a window length.
     """
-    if not res.busy_hist or not res.busy_hist[0]:
-        return [], float("nan")
-    # cumulative busy time [rank][window] -> busy time in each window
-    B = np.diff(np.array(res.busy_hist), axis=1, prepend=0.0)
+    every = every or window_of(res)
+    busy = np.array([q.busy for q in res.procs])  # [process][step]
+    n_win = busy.shape[1] // every if every else 0
+    if n_win == 0:
+        return [], [], float("nan")
+    B = busy[:, :n_win * every].reshape(len(busy), n_win, every).sum(axis=2)
     mx, mean = B.max(axis=0), B.mean(axis=0)
-    return (mx / mean).tolist(), float(mx.sum() / mean.sum())
+    t_end = [res.time[(k + 1) * every] for k in range(n_win)]
+    return t_end, (mx / mean).tolist(), float(mx.sum() / mean.sum())
 
 
 def singular_values(f: np.ndarray, dx: float, dmu: float) -> np.ndarray:
@@ -261,19 +272,18 @@ def run_serial(Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float, cfl: fl
                dt: float | None = None, repeat: int = 1, warmup: bool = True,
                **kw) -> RunResult:
     """
-    Serial domain decomposition (integrate_serial): warm-up, then repeat timed runs.
+    Serial domain decomposition (integrate): warm-up, then repeat timed runs.
 
     Returns the fastest run, all runtimes in .extra["runtimes"].
     coeffs: 1/eps per subdomain, None is the default 1. dt: None is dt_of(Nx, cfl).
-    kw go to integrate_serial, e.g. use_neighbours or snap_every.
+    kw go to integrate, e.g. isolated or snap_every.
     """
     step = dt_of(Nx, cfl) if dt is None else dt
 
     def once():
-        grids, lrs, rngs = setup_domains(Nx, Nmu, r, n_domains, seed, sizes=sizes,
-                                         coeffs=coeffs)
-        return integrate_serial(lrs, grids, rngs, t_f, step, tol, tol,
-                                inflow=INFLOWS[inflow], progress=False, **kw)
+        subs = setup(Nx, Nmu, r, n_domains, seed, sizes=sizes, coeffs=coeffs)
+        return integrate(subs, t_f, step, tol, inflow=INFLOWS[inflow], progress=False,
+                         **kw)
 
     if warmup:
         once()
@@ -286,7 +296,7 @@ def run_serial(Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float, cfl: fl
 def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
             cfl: float, tol: float, seed: int = 0, inflow: str = "tanh",
             sizes: list[int] | None = None, bounds: list[int] | None = None,
-            balance: dict | None = None, eps: float = 1.0,
+            balance: dict | None = None, eps: float = 1.0, window: int | None = None,
             repeat: int = 1, warmup: bool = True, comm=None, **kw) -> RunResult | None:
     """
     Run on the first p ranks of comm (default COMM_WORLD): a short warm-up, then
@@ -297,8 +307,9 @@ def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
     keys are the parameters of that balancer (eps, drop_tol, min_size, ...), see
     DLR_rt.src.d1x1.balancing. Starts from bounds, a new balancer for every run.
     eps: mean free path, coeff = 1/eps on all subdomains, dt = dt_eps (dt_of for 1).
-    Every rank builds only its own subdomains (setup_domains with mine).
-    kw go to integrate_mpi, e.g. use_neighbours or snap_every.
+    window: steps per measurement window of window_imbalance, default the
+    balancer's every. Every rank builds only its own subdomains (setup with mine).
+    kw go to integrate, e.g. isolated, overlap or snap_every.
 
     Returns the fastest gathered RunResult on rank 0 of comm, with all runtimes and
     the clock of every rank in .extra, None on all other ranks.
@@ -306,7 +317,7 @@ def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
     from mpi4py import MPI
 
     from DLR_rt.src.d1x1.balancing import make_balancer
-    from DLR_rt.src.d1x1.mpi import gather_result, integrate_mpi
+    from DLR_rt.src.d1x1.mpi import gather
 
     comm = MPI.COMM_WORLD if comm is None else comm
     start = bounds if bounds is not None else even_bounds(n_domains, p)
@@ -321,13 +332,12 @@ def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
         mine = slice_of(start, sub.Get_rank())
 
         def once(t_end):
-            grids, lrs, rngs = setup_domains(Nx, Nmu, r, n_domains, seed,
-                                             sizes=sizes, coeffs=coeffs, mine=mine)
+            subs = setup(Nx, Nmu, r, n_domains, seed, sizes=sizes, coeffs=coeffs,
+                         mine=mine)
             bal = make_balancer(comm=sub, bounds=start, **balance) if balance else None
             sub.Barrier()
-            return integrate_mpi(lrs, grids, rngs, t_end, dt, sub,
-                                 tol, tol, inflow=INFLOWS[inflow], progress=False,
-                                 balancer=bal, **kw)
+            return integrate(subs, t_end, dt, tol, inflow=INFLOWS[inflow], comm=sub,
+                             balancer=bal, progress=False, **kw)
 
         if warmup:  # a few steps: BLAS setup, MPI connections
             once(min(t_f, 20 * dt))
@@ -335,13 +345,13 @@ def run_mpi(p: int, Nx: int, n_domains: int, *, Nmu: int, r: int, t_f: float,
         for _ in range(repeat):
             local = once(t_f)
             mhz = sub.gather(cpu_mhz(), root=0)  # clock right after the run, per rank
-            res = gather_result(sub, local)
+            res = gather(sub, local)
             if res is not None:
                 runtimes.append(res.runtime)
                 if best is None or res.runtime < best.runtime:
                     best, best_mhz = res, mhz
         if best is not None:
-            best.extra = dict(runtimes=runtimes, mhz=best_mhz)
+            best.extra = dict(runtimes=runtimes, mhz=best_mhz, window=window)
         sub.Free()
     wait_idle(comm)
     return best
@@ -362,36 +372,17 @@ def rel_diff(a: RunResult, b: RunResult) -> float:
 
 def proc_load(res: RunResult, p: int) -> np.ndarray:
     """
-    Summed low rank r of each process, shape [process][time step].
-
-    MPI runs record it in every step (res.load_hist), right also when a balancer
-    moves subdomains or changes their size. Fallback for serial runs and older
-    results: the subdomain histories summed by the final owner, which is only right
-    if no subdomain changed owner or size during the run.
+    Summed low rank r of each process, shape [process][time step], recorded in every
+    step: right also when a balancer moves subdomains or changes their size.
     """
-    load_hist = getattr(res, "load_hist", None)
-    if load_hist:
-        assert len(load_hist) == p, f"load_hist has {len(load_hist)} processes, not {p}"
-        return np.array(load_hist)
-    hist, owner = np.array(res.rank_hist), np.array(res.owner or [0] * res.n_domains)
-    return np.array([hist[owner == i].sum(axis=0) for i in range(p)])
+    assert len(res.procs) == p, f"{len(res.procs)} processes, not {p}"
+    return np.array([q.load for q in res.procs])
 
 
 def proc_points(res: RunResult, p: int) -> np.ndarray:
-    """
-    Grid points of each process, shape [process][time step].
-
-    Changes over time with shift and split. Fallback without res.points_hist: the
-    final sizes summed by the final owner, constant in time.
-    """
-    points_hist = getattr(res, "points_hist", None)
-    if points_hist:
-        assert len(points_hist) == p, f"points_hist has {len(points_hist)} processes"
-        return np.array(points_hist)
-    owner = np.array(res.owner or [0] * res.n_domains)
-    sizes = np.array([g.Nx for g in res.grids])
-    per_proc = [sizes[owner == i].sum() for i in range(p)]
-    return np.repeat(np.array(per_proc)[:, None], len(res.time), axis=1)
+    """Grid points of each process, shape [process][time step]."""
+    assert len(res.procs) == p, f"{len(res.procs)} processes, not {p}"
+    return np.array([q.points for q in res.procs])
 
 
 def proc_imbalance(res: RunResult, p: int) -> np.ndarray:
@@ -415,10 +406,10 @@ def lowrank_mib_per_proc(res: RunResult, p: int) -> list[float]:
     Storage of U, S, V at the largest rank of each subdomain, summed per process.
 
     Computed instead of measured: the process peak (ru_maxrss) covers the whole
-    lifetime and every rank also builds all initial conditions in setup_domains.
+    lifetime.
     """
     mem = np.zeros(p)
-    for o, g, hist in zip(res.owner or [0] * res.n_domains, res.grids, res.rank_hist):
+    for o, g, hist in zip(res.owner, res.grids, res.rank_hist):
         r = max(hist)
         mem[o] += (g.Nx * r + r * r + g.Nmu * r) * 8 / 2**20
     return mem.tolist()
@@ -427,29 +418,28 @@ def lowrank_mib_per_proc(res: RunResult, p: int) -> list[float]:
 def summary(res: RunResult, p: int, Nx: int, n_domains: int) -> dict:
     """The numbers of one run for the JSON record and the plots."""
     per_proc = res.timings_per_proc()
-    # Time in block_step per process. The subdomain timers would be wrong with
-    # dynamic balancing (they move with the subdomain), fallback for serial results
-    busy = res.proc_busy or [sum(s for k, s in tim.items()
-                                 if k not in ("exchange", "rebalance"))
-                             for tim in per_proc]
+    # Time in step() per process. Not the subdomain timers: with dynamic balancing
+    # they move with their subdomain
+    busy = [sum(q.busy) for q in res.procs]
     steps = len(res.time) - 1
     every = max(1, steps // 200)  # enough points for a plot over time
     extra = getattr(res, "extra", {})
     rt = np.array(extra.get("runtimes") or [res.runtime])
-    owner = res.owner or [0] * res.n_domains
+    owner = res.owner
+    busy_t, imb_windows, imb_eff = window_imbalance(res)
 
     return dict(
         p=p, Nx=Nx, n_domains=n_domains, n_domains_final=res.n_domains, steps=steps,
         runtime=res.runtime, time_per_step=res.runtime / steps,
         busy=busy, exchange=[tim.get("exchange", 0.0) for tim in per_proc],
-        rebalance=[tim.get("rebalance", 0.0) for tim in res.proc_timings],
+        rebalance=[q.timer.times.get("rebalance", 0.0) for q in res.procs],
         balancer=res.balance or None,
         imbalance=max(busy) / np.mean(busy),  # 1 = all processes equally busy
-        # per window of busy_every steps (= update windows of the balancer), and the
+        # per window (default the update windows of the balancer), and the
         # effective imbalance over all windows, see window_imbalance
-        imbalance_eff=window_imbalance(res)[1],
-        imbalance_windows=window_imbalance(res)[0],
-        busy_t=res.busy_t,
+        imbalance_eff=imb_eff,
+        imbalance_windows=imb_windows,
+        busy_t=busy_t,
         balance=min(busy) / max(busy),  # E from the paper, 1 = perfectly balanced
         final_ranks=[h[-1] for h in res.rank_hist],
         final_sizes=[g.Nx for g in res.grids],
@@ -496,6 +486,6 @@ def details_figure(res: RunResult, name: str):
     P.plot_rank_history(axes[0, 1], res)
     P.plot_rank_snapshots(axes[1, 0], res, times=np.linspace(0, res.time[-1], 11))
     P.plot_timings_per_proc(axes[1, 1], res)
-    fig.suptitle(f"{name}: {res.n_domains} domains on {len(res.proc_timings)} "
+    fig.suptitle(f"{name}: {res.n_domains} domains on {len(res.procs)} "
                  f"processes, Nx = {sum(g.Nx for g in res.grids)}")
     return fig

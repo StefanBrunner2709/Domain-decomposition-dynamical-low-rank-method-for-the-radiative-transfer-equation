@@ -145,7 +145,7 @@ def balanced_bounds_brute(weights, p: int, max_splits: int = 2_000_000) -> list[
 
 def measured_weights(timings: list[dict]) -> np.ndarray:
     """
-    Busy time of every subdomain, e.g. RunResult.timings, without the exchange.
+    Busy time of every subdomain from RunResult.timings, without the exchange.
 
     Contains the real ranks over time and the fixed cost per subdomain.
     """

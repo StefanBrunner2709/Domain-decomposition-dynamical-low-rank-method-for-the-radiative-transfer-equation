@@ -1,7 +1,7 @@
 """
 What all load balancers share: when to act, measuring the load, logging.
 
-Every `every` steps (top of the time loop in mpi.integrate_mpi, before the edge
+Every `every` steps (top of the time loop in solver.integrate, before the edge
 exchange) BaseBalancer.step measures the busy seconds per step of every local
 subdomain since the last rebalance and hands them to the strategy's rebalance().
 Each strategy only implements rebalance(t, subs, w) -> (subs, n_moved):
@@ -18,7 +18,12 @@ from time import perf_counter
 import numpy as np
 from mpi4py import MPI
 
-from DLR_rt.src.d1x1.balancing.state import Subdomain, measured_load
+from DLR_rt.src.d1x1.domains import Subdomain
+
+
+def measured_load(subs: list[Subdomain], n_steps: int) -> np.ndarray:
+    """Busy seconds per step of every subdomain since the last rebalance."""
+    return np.array([(s.timer.total - s.busy0) / max(1, n_steps) for s in subs])
 
 
 def migrate(comm, old: list[int], new: list[int], subs: list[Subdomain]):
@@ -86,7 +91,7 @@ class BaseBalancer:
         assert len(subs) == self.bounds[self.rank + 1] - self.bounds[self.rank] >= 1, \
             f"rank {self.rank} holds {len(subs)} subdomains, bounds say otherwise"
         for s in subs:  # the next window starts now
-            s.busy0 = s.busy
+            s.busy0 = s.timer.total
         self._step0 = step
         self._log(step, t, subs, moved, float(w.sum()), perf_counter() - t0)
         return subs

@@ -1,8 +1,8 @@
 """
 Tests for DLR_rt/src/d1x1/mpi.py.
 
-The MPI runs start mpirun with the self-check in mpi.__main__, which compares the
-gathered result with integrate_serial bit by bit (split: close to serial, the
+The MPI runs start mpirun with tests/mpi_selfcheck.py, which compares the gathered
+result with the serial run bit by bit (split / shift: close to serial, the
 decomposition changes during the run).
 """
 import shutil
@@ -31,11 +31,12 @@ class FakeComm:
         return self.size
 
 
-def test_neighbours():
-    assert mpi.neighbours(FakeComm(0, 1)) == (MPI.PROC_NULL, MPI.PROC_NULL)
-    assert mpi.neighbours(FakeComm(0, 3)) == (MPI.PROC_NULL, 1)
-    assert mpi.neighbours(FakeComm(1, 3)) == (0, 2)
-    assert mpi.neighbours(FakeComm(2, 3)) == (1, MPI.PROC_NULL)
+@pytest.mark.parametrize("rank, size, left, right", [
+    (0, 1, MPI.PROC_NULL, MPI.PROC_NULL), (0, 3, MPI.PROC_NULL, 1),
+    (1, 3, 0, 2), (2, 3, 1, MPI.PROC_NULL)])
+def test_halo_neighbours(rank, size, left, right):
+    halo = mpi.Halo(FakeComm(rank, size), 8, timer=None)
+    assert (halo.left, halo.right) == (left, right)
 
 
 @pytest.mark.skipif(MPIRUN is None, reason="mpirun not found")
@@ -50,7 +51,7 @@ def test_neighbours():
 ])
 def test_mpi_matches_serial(n_procs, args):
     out = subprocess.run(
-        [MPIRUN, "-n", str(n_procs), sys.executable, "-m", "DLR_rt.src.d1x1.mpi",
+        [MPIRUN, "-n", str(n_procs), sys.executable, "-m", "DLR_rt.tests.mpi_selfcheck",
          *args],
         capture_output=True, text=True, timeout=300,
         cwd=Path(__file__).resolve().parents[2],

@@ -10,10 +10,10 @@ import threading
 import numpy as np
 from mpi4py import MPI
 
-from DLR_rt.src.d1x1.balancing.state import Subdomain
-from DLR_rt.src.d1x1.domains import integrate_serial, setup_domains
+from DLR_rt.src.d1x1.domains import Subdomain, setup
 from DLR_rt.src.d1x1.inflow import beam
 from DLR_rt.src.d1x1.lowrank import LR
+from DLR_rt.src.d1x1.solver import integrate
 
 TOL = 1e-7   # tol_sing_val = drop_tol of the runs, small enough for a rank > 5
 EXACT = 1e-12
@@ -114,7 +114,7 @@ def synthetic(Nx=1024, Nmu=32, ranks=(20, 5, 5, 5), shared_V=False, seed=1):
     shared_V: all subdomains have the same angular basis.
     """
     rng = np.random.default_rng(seed)
-    grids = setup_domains(Nx, Nmu, 5, len(ranks))[0]
+    grids = [s.grid for s in setup(Nx, Nmu, 5, len(ranks))]
     V0 = np.linalg.qr(rng.standard_normal((Nmu, max(ranks))))[0] / \
         np.sqrt(grids[0].dmu)
     lrs = []
@@ -127,7 +127,7 @@ def synthetic(Nx=1024, Nmu=32, ranks=(20, 5, 5, 5), shared_V=False, seed=1):
 
 
 def subs_of(lrs, grids, n_hist=3, seed=0, first=0):
-    """Subdomains as integrate_mpi hands them to the balancer (deep copies)."""
+    """Subdomains as integrate hands them to the balancer (deep copies)."""
     lrs, grids = copy.deepcopy(list(lrs)), copy.deepcopy(list(grids))
     return [Subdomain(lr, g, np.random.default_rng([seed, first + i]),
                       rank_hist=[5] * (n_hist - 1) + [lr.r])
@@ -141,7 +141,5 @@ def add_busy(subs, seconds):
 
 
 def run_serial(Nx, n_domains, t_f, Nmu=32):
-    grids, lrs, rngs = setup_domains(Nx, Nmu, 5, n_domains)
-    return integrate_serial(lrs, grids, rngs,
-                            t_f, 0.25 / (Nx + 1), TOL, TOL, inflow=beam,
-                            progress=False)
+    return integrate(setup(Nx, Nmu, 5, n_domains), t_f, 0.25 / (Nx + 1), TOL,
+                     inflow=beam, progress=False)

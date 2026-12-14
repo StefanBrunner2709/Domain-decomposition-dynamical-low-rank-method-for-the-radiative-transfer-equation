@@ -14,7 +14,7 @@ from matplotlib.colors import BoundaryNorm, Normalize
 from matplotlib.ticker import MaxNLocator
 
 from DLR_rt.paths import output_root
-from DLR_rt.src.d1x1.domains import RunResult
+from DLR_rt.src.d1x1.result import RunResult
 
 # Only the path; the folder is created when the first figure is saved
 PLOTS_DIR = output_root() / "plots"
@@ -131,7 +131,7 @@ def plot_rank_snapshots(ax, res: RunResult, times, annotate: bool | None = None)
     blocks = proc_blocks(res)
     for i in blocks:
         ax.axvline(i - 0.5, color="w", lw=2)
-    if res.owner:
+    if len(res.procs) > 1:
         # Processes on top, at the centre of their block
         starts, stops = [0] + blocks, blocks + [n]
         top = ax.secondary_xaxis("top")
@@ -248,12 +248,12 @@ def plot_reassignment(res: RunResult, max_points: int = 400):
 
 if __name__ == "__main__":
     # Demo with the serial version, the process blocks are only drawn for MPI results
-    from DLR_rt.src.d1x1.domains import integrate_serial, setup_domains
+    from DLR_rt.src.d1x1.domains import setup
     from DLR_rt.src.d1x1.inflow import beam
+    from DLR_rt.src.d1x1.solver import integrate
 
-    grids, lrs, rngs = setup_domains(Nx=256, Nmu=64, r=5, n_domains=8, seed=0)
-    res = integrate_serial(lrs, grids, rngs, t_f=0.5, dt=1e-3, tol_sing_val=1e-5,
-                           drop_tol=1e-5, inflow=beam)
+    res = integrate(setup(Nx=256, Nmu=64, r0=5, n=8), t_f=0.5, dt=1e-3, tol=1e-5,
+                    inflow=beam)
 
     fig, axes = plt.subplots(1, 3, figsize=(18, 5))
     plot_solution(axes[0], res)

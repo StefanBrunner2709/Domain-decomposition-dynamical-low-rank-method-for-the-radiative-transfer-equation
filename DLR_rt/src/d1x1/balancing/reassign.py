@@ -8,7 +8,7 @@ geometry; the rng moves with its subdomain, so the result stays bit-identical to
 serial.
 
     bal = ReassignBalancer(comm, bounds, every=50, eps=0.05)
-    local = integrate_mpi(..., balancer=bal)
+    local = integrate(subs, t_f, dt, comm=comm, balancer=bal)
 """
 import numpy as np
 

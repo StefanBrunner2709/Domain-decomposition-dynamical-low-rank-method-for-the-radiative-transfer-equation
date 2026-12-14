@@ -15,7 +15,7 @@ geometry changes. How many rows: plan_shifts, from the measured busy times and t
 calibrated cost model (cost of one row). Not bit-identical to serial.
 
     bal = ShiftBalancer(comm, bounds, every=50, drop_tol=1e-7)
-    local = integrate_mpi(..., balancer=bal)
+    local = integrate(subs, t_f, dt, comm=comm, balancer=bal)
 """
 import numpy as np
 
