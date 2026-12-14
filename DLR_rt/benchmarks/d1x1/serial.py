@@ -110,7 +110,7 @@ def measure_eps(eps, inflow, Nx=256, Nmu=128, tol=1e-6, cfl=0.25, r0=5, seed=0,
     The rank is measured independent of the min_rank floor of drop_basis: rank_eff
     is the drop_basis criterion on the singular values of f (= those of S).
 
-    Needs the mu weights 2/Nmu of Grid_1x1d: with 2/(Nmu - 1) f would grow like
+    Needs the mu weights 2/Nmu of the grid: with 2/(Nmu - 1) f would grow like
     exp(t / (eps^2 (Nmu - 1))), e.g. a factor 1e13 at eps = 0.01.
     """
     t_f = max(T_par, T_kin * eps)

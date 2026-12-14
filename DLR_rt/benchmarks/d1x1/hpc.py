@@ -26,7 +26,7 @@ balance: fixed Nx and n_domains, --strategy static | reassign | split | shift.
 Files: data/benchmarks/hpc_<experiment>_<inflow>_Nx<Nx>_n<n_domains>[_overlap]
 [_<strategy>]<suffix>_p<p>.json, merged without _p<p> (balance: one file for all
 strategies and p). merge takes only the runs with the same --overlap and --suffix.
-All runs use local_ic: every rank builds only its own subdomains.
+Every rank builds only its own subdomains.
 """
 from DLR_rt.benchmarks.d1x1 import common as C  # first, sets the BLAS threads
 
@@ -109,7 +109,7 @@ def balance_kw(args) -> dict | None:
 def run_one(experiment: str, args, world):
     p = world.Get_size()
     kw = dict(Nmu=args.Nmu, r=args.r, t_f=args.t_f, cfl=args.cfl, tol=args.tol,
-              seed=args.seed, inflow=args.inflow, repeat=args.repeat, local_ic=True,
+              seed=args.seed, inflow=args.inflow, repeat=args.repeat,
               overlap=args.overlap)
     Nx, n_domains, extra = args.Nx, args.n_domains, {}
 

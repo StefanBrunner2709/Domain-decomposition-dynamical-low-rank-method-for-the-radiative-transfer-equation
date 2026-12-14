@@ -9,7 +9,7 @@ One time step on a subdomain is
     lr = psi_step(lr, grid, F_b, dt)            # Lie splitting K -> S -> L, RK4
     lr = drop_basis(lr, grid, tol)
 
-The grid (Grid_1x1d) is only read: Nx, Nmu, dx, dmu, MU, coeff. The rank is lr.r.
+The grid (grid.Grid) is only read: Nx, Nmu, dx, dmu, MU, coeff. The rank is lr.r.
 MU has to be sorted with Nmu even, mu < 0 in the first half and mu > 0 in the second.
 
 Bit-identical to the old general code (lr.py / integrators.PSI_lie with

@@ -1,15 +1,12 @@
 """
-End-to-end check of the local setup (setup_domains(local_ic=True, mine=...)) under MPI.
+End-to-end check of the local setup (setup_domains(mine=...)) under MPI.
 
     mpirun -n 4 python -m DLR_rt.tests.mpi_local_setup_check
 
 1. Ownership: every rank builds only its own subdomains. Gathered on rank 0 they
-   are bit-identical to the full local_ic setup (grid X, U, S, V).
-2. Pipeline: run_mpi(local_ic=True) on p = 1, 2, ..., size processes, with an
-   uneven split and with the reassign balancer, is bit-identical to
-   run_serial(local_ic=True) with the same subdomains.
-3. local_ic=False (old setup, global np.random) gives the same result: the initial
-   condition has S = 0, so the first step replaces the random initial basis.
+   are bit-identical to the full setup (grid X, U, S, V).
+2. Pipeline: run_mpi on p = 1, 2, ..., size processes, with an uneven split and
+   with the reassign balancer, is bit-identical to run_serial.
 
 Prints "All checks passed" on rank 0, else exits with an error on all ranks.
 """
@@ -43,14 +40,14 @@ def same_lr(a, b) -> bool:
 bounds = even_bounds(N_DOMAINS, size)
 mine = slice_of(bounds, rank)
 grids, lrs, rngs = setup_domains(NX, CASE["Nmu"], CASE["r"], N_DOMAINS, CASE["seed"],
-                                 local_ic=True, mine=mine)
+                                 mine=mine)
 n_own = bounds[rank + 1] - bounds[rank]
 own_ok = len(grids) == len(lrs) == len(rngs) == n_own and \
     sum(lr.U.shape[0] for lr in lrs) == sum(g.Nx for g in grids)
 parts = world.gather((own_ok, grids, lrs), root=0)
 if rank == 0:
     g_all, lr_all, _ = setup_domains(NX, CASE["Nmu"], CASE["r"], N_DOMAINS,
-                                     CASE["seed"], local_ic=True)
+                                     CASE["seed"])
     g_mpi = [g for _, gs, _ in parts for g in gs]
     lr_mpi = [lr for _, _, ls in parts for lr in ls]
     checks["only own subdomains per rank"] = all(ok for ok, _, _ in parts)
@@ -63,34 +60,28 @@ if rank == 0:
 
 ser = None
 if rank == 0:
-    ser = C.run_serial(NX, N_DOMAINS, **CASE, local_ic=True)
+    ser = C.run_serial(NX, N_DOMAINS, **CASE)
 
 ps = sorted({p for p in (1, 2, 4, 8) if p <= size} | {size})
 for p in ps:
-    res = C.run_mpi(p, NX, N_DOMAINS, **CASE, local_ic=True)
+    res = C.run_mpi(p, NX, N_DOMAINS, **CASE)
     if rank == 0:
         checks[f"p = {p}: identical to serial"] = C.identical(res, ser)
 
 # Uneven split: one subdomain on each rank but the last, which gets the rest
 uneven = [*range(size), N_DOMAINS]
-res = C.run_mpi(size, NX, N_DOMAINS, **CASE, local_ic=True, bounds=uneven)
+res = C.run_mpi(size, NX, N_DOMAINS, **CASE, bounds=uneven)
 if rank == 0:
     checks[f"uneven bounds {uneven}: identical to serial"] = C.identical(res, ser)
 
 # Reassign moves whole subdomains (with their rng) between ranks: still identical
 if size > 1:
-    res = C.run_mpi(size, NX, N_DOMAINS, **CASE, local_ic=True, bounds=uneven,
+    res = C.run_mpi(size, NX, N_DOMAINS, **CASE, bounds=uneven,
                     balance=dict(strategy="reassign", every=5))
     if rank == 0:
         checks["reassign balancer: identical to serial"] = C.identical(res, ser)
 
-### 3. Same result as the old setup: S = 0 in the initial condition, so K = U S and
-### L = V S^T are exactly 0 in the first step and the random initial basis is
-### replaced completely (the add_basis rngs (seed, i) are the same in both)
-
-res_global = C.run_mpi(size, NX, N_DOMAINS, **CASE, local_ic=False)
 if rank == 0:
-    checks["local_ic=False (old setup): identical"] = C.identical(res_global, ser)
     checks["finite"] = bool(np.all(np.isfinite(ser.f())))
 
 ### Result

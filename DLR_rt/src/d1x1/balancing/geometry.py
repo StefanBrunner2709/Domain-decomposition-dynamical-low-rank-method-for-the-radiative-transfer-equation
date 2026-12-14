@@ -12,17 +12,13 @@ import numpy as np
 
 from DLR_rt.src.d1x1.balancing.state import Subdomain
 from DLR_rt.src.d1x1.domains import PhaseTimer
+from DLR_rt.src.d1x1.grid import Grid
 from DLR_rt.src.d1x1.lowrank import LR, drop_basis
-from DLR_rt.src.grid import Grid_1x1d
 
 
-def _subgrid(grid: Grid_1x1d, X: np.ndarray, r: int) -> Grid_1x1d:
-    """
-    Grid on the points X, same Nmu, coefficient and min_rank as grid.
-    r is the current rank, so min_rank has to be passed on explicitly.
-    """
-    return Grid_1x1d(len(X), grid.Nmu, r, _X=X.copy(), _coeff=grid.coeff,
-                     _min_rank=grid.min_rank)
+def _subgrid(grid: Grid, X: np.ndarray) -> Grid:
+    """Grid on the points X, same Nmu, coefficient and min_rank as grid."""
+    return Grid(X.copy(), grid.Nmu, grid.coeff, grid.min_rank)
 
 
 def _orthonormalize_U(U: np.ndarray, S: np.ndarray, dx: float):
@@ -31,7 +27,7 @@ def _orthonormalize_U(U: np.ndarray, S: np.ndarray, dx: float):
     return Q / np.sqrt(dx), R @ S
 
 
-def split_domain(lr: LR, grid: Grid_1x1d, m: int | None = None,
+def split_domain(lr: LR, grid: Grid, m: int | None = None,
                  drop_tol: float | None = None):
     """
     Split a subdomain at grid point m into left [:m] and right [m:].
@@ -51,15 +47,14 @@ def split_domain(lr: LR, grid: Grid_1x1d, m: int | None = None,
     for rows in (slice(0, m), slice(m, None)):
         U, S = _orthonormalize_U(lr.U[rows], lr.S, grid.dx)
         child_lr = LR(U, S, lr.V.copy())
-        child_grid = _subgrid(grid, grid.X[rows], child_lr.r)
+        child_grid = _subgrid(grid, grid.X[rows])
         if drop_tol is not None:
             child_lr = drop_basis(child_lr, child_grid, drop_tol)
-            child_grid.r = child_lr.r
         children.append((child_lr, child_grid))
     return children
 
 
-def merge_domains(lr_a: LR, grid_a: Grid_1x1d, lr_b: LR, grid_b: Grid_1x1d,
+def merge_domains(lr_a: LR, grid_a: Grid, lr_b: LR, grid_b: Grid,
                   drop_tol: float | None = None):
     """
     Merge two neighbouring subdomains (a directly left of b) into one.
@@ -86,10 +81,9 @@ def merge_domains(lr_a: LR, grid_a: Grid_1x1d, lr_b: LR, grid_b: Grid_1x1d,
     S = np.vstack([lr_a.S @ R[:, :ra].T, lr_b.S @ R[:, ra:].T])
 
     lr = LR(U, S, V)
-    grid = _subgrid(grid_a, np.concatenate([grid_a.X, grid_b.X]), lr.r)
+    grid = _subgrid(grid_a, np.concatenate([grid_a.X, grid_b.X]))
     if drop_tol is not None:
         lr = drop_basis(lr, grid, drop_tol)
-        grid.r = lr.r
     return lr, grid
 
 

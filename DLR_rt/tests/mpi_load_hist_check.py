@@ -34,7 +34,7 @@ assert size >= 2, "Start with at least 2 ranks"
 # Larger subdomains and tol 1e-7 as in the split/shift self-check of mpi.py
 NX, N_DOMAINS = 1024, 3 * size
 CASE = dict(Nmu=32, r=5, t_f=0.3, cfl=0.25, tol=1e-7, seed=0, inflow="beam",
-            warmup=False, local_ic=True)
+            warmup=False)
 UNEVEN = [*range(size), N_DOMAINS]  # one subdomain per process, the last the rest
 RUNS = {
     "static": dict(bounds=UNEVEN),

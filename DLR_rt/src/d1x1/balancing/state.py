@@ -9,14 +9,14 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from DLR_rt.src.d1x1.domains import PhaseTimer
+from DLR_rt.src.d1x1.grid import Grid
 from DLR_rt.src.d1x1.lowrank import LR
-from DLR_rt.src.grid import Grid_1x1d
 
 
 @dataclass
 class Subdomain:
     lr: LR
-    grid: Grid_1x1d
+    grid: Grid
     rng: np.random.Generator   # moves with the subdomain: results stay bit-identical
     timer: PhaseTimer = field(default_factory=PhaseTimer)
     rank_hist: list[int] = field(default_factory=list)  # [step] low rank r

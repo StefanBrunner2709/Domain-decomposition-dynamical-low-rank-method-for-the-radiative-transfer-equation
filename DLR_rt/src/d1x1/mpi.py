@@ -37,9 +37,9 @@ from tqdm import tqdm  # noqa: E402
 
 from DLR_rt.src.d1x1.balancing.state import Subdomain  # noqa: E402
 from DLR_rt.src.d1x1.domains import PhaseTimer, RunResult, block_step  # noqa: E402
+from DLR_rt.src.d1x1.grid import Grid  # noqa: E402
 from DLR_rt.src.d1x1.inflow import tanh  # noqa: E402
 from DLR_rt.src.d1x1.lowrank import LR  # noqa: E402
-from DLR_rt.src.grid import Grid_1x1d  # noqa: E402
 
 
 def neighbours(comm):
@@ -75,7 +75,7 @@ def post_edges(comm, lrs: list[LR], left_nb, right_nb,
     return reqs, (send_left, send_right)
 
 
-def integrate_mpi(lrs: list[LR], grids: list[Grid_1x1d], rngs: list,
+def integrate_mpi(lrs: list[LR], grids: list[Grid], rngs: list,
                   t_f: float, dt: float, comm=MPI.COMM_WORLD,
                   tol_sing_val: float = 1e-6, drop_tol: float = 1e-6, inflow=tanh,
                   use_neighbours: bool = True, snap_every: int | None = None,

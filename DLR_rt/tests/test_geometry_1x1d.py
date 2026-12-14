@@ -68,10 +68,10 @@ def test_split_truncation_bound(state):
     for (lc, gc), rows in zip(children, (slice(0, 64), slice(64, None))):
         bound = drop_tol * np.sqrt(gc.Nx * gc.Nmu * gc.dx * gc.dmu)
         assert l2(lc.full() - f[rows], gc) <= bound * (1 + 1e-8)
-        assert orthonormal(lc, gc) and gc.r == lc.r <= lr.r
+        assert orthonormal(lc, gc) and lc.r <= lr.r
     (la, ga), (lb, gb) = children
     lm, gm = merge_domains(la, ga, lb, gb, drop_tol)
-    assert orthonormal(lm, gm) and gm.r == lm.r <= la.r + lb.r
+    assert orthonormal(lm, gm) and lm.r <= la.r + lb.r
 
 
 def test_recursive_split_and_merge(state):

@@ -10,22 +10,15 @@ from DLR_rt.src.d1x1.lowrank import (
     drop_basis,
     psi_step,
 )
-from DLR_rt.src.grid import Grid_1x1d
-from DLR_rt.src.initial_condition import setInitialCondition_1x1d_lr
+from DLR_rt.src.d1x1.domains import setup_domains
+from DLR_rt.src.d1x1.grid import subgrids
 from DLR_rt.tests.make_reference import DT, NMU, NX, R, SEED, T_F, TOL
 from DLR_rt.tests.make_reference import PATH as REFERENCE
 
 
 def initial(n_domains: int, Nx=NX, Nmu=NMU, r=R):
-    """Subgrids, initial LRs and one generator per subdomain, as in setup_domains."""
-    np.random.seed(SEED)
-    grids = Grid_1x1d(Nx, Nmu, r).split_n(n_domains)
-    lrs = []
-    for g in grids:
-        lr = setInitialCondition_1x1d_lr(g)
-        lrs.append(LR(lr.U, lr.S, lr.V))
-    rngs = [np.random.default_rng([SEED, i]) for i in range(n_domains)]
-    return grids, lrs, rngs
+    """Subgrids, initial LRs and one generator per subdomain."""
+    return setup_domains(Nx, Nmu, r, n_domains, SEED)
 
 
 def run(n_domains: int):
@@ -137,7 +130,7 @@ def test_drop_basis_min_rank_and_truncation():
 
 
 def test_drop_basis_uses_grid_min_rank():
-    """Without min_rank, drop_basis keeps grid.min_rank columns (not grid.r)."""
+    """Without min_rank, drop_basis keeps grid.min_rank columns."""
     grid, lr, _ = (x[0] for x in initial(1, r=8))
     S = np.zeros((8, 8))
     S[0, 0], S[1, 1] = 1.0, 0.5
@@ -157,7 +150,7 @@ def test_psi_step_constant_state(coeff):
     dmu = 2/(Nmu - 1) it was c/(Nmu - 1) and f grew as exp(coeff^2 t/(Nmu - 1)),
     for coeff = 20 a factor 1.3 in these 10 steps.
     """
-    grid = Grid_1x1d(64, NMU, 1, _coeff=coeff)
+    grid = subgrids(64, NMU, 1, coeffs=[coeff], min_rank=1)[0]
     lr = LR(np.ones((grid.Nx, 1)) / np.sqrt(grid.Nx * grid.dx),
             np.array([[np.sqrt(grid.Nx * grid.dx * grid.Nmu * grid.dmu)]]),
             np.ones((grid.Nmu, 1)) / np.sqrt(grid.Nmu * grid.dmu))
