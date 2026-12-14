@@ -1,4 +1,6 @@
 """Tests for DLR_rt/src/d1x1/lowrank.py: the low-rank step of one subdomain."""
+import copy
+
 import numpy as np
 import pytest
 from numba.core.dispatcher import Dispatcher
@@ -84,11 +86,12 @@ def test_add_basis_keeps_f_and_old_columns():
 
 
 def test_add_basis_nothing_to_add():
-    """F_b = 0: the same LR comes back, no random numbers are drawn."""
+    """F_b = 0: the same U, S, V come back, no random numbers are drawn."""
     grid, lr = state()
     rng = np.random.default_rng(1)
     state0 = rng.bit_generator.state
-    assert add_basis(lr, grid, np.zeros((2, grid.Nmu)), TOL, rng) is lr
+    new = add_basis(lr, grid, np.zeros((2, grid.Nmu)), TOL, rng)
+    assert all(map(np.array_equal, (new.U, new.S, new.V), (lr.U, lr.S, lr.V)))
     assert rng.bit_generator.state == state0
 
 
@@ -161,6 +164,9 @@ def kernel_args():
         _psi_step=(lr.U, lr.S, lr.V, F_b, grid.MU, grid.dx, grid.dmu, grid.coeff, 1e-3),
         _svd=(F_b,),
         _orthonormal_new_columns=(lr.V[:, :3].copy(), X, grid.dmu),
+        _add_basis=(lr.U, lr.S, lr.V, F_b, grid.dx, grid.dmu, TOL,
+                    np.random.default_rng(2)),
+        _drop_basis=(lr.U, lr.S, lr.V, grid.dx, grid.dmu, TOL, grid.min_rank),
     )
 
 
@@ -172,7 +178,8 @@ def test_all_kernels_tested():
 @pytest.mark.parametrize("name", list(kernel_args()))
 def test_kernel_matches_python(name):
     kernel, args = getattr(lowrank, name), kernel_args()[name]
-    jit, py = kernel(*args), kernel.py_func(*args)
+    py_args = copy.deepcopy(args)  # its own rng for _add_basis
+    jit, py = kernel(*args), kernel.py_func(*py_args)
     if not isinstance(jit, tuple):
         jit, py = (jit,), (py,)
     for a, b in zip(jit, py, strict=True):

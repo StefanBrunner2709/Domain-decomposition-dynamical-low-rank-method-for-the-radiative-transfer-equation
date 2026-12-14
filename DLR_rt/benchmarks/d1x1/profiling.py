@@ -14,8 +14,10 @@ Three separate runs per configuration, because each tool distorts the others:
 - hotspots  cProfile: self time and calls per step of every function. Functions
             whose time per subdomain stays the same when n_domains grows at fixed
             Nx are the fixed cost per subdomain.
-- memory    tracemalloc: extra peak per phase and the allocation sites with the
-            most memory at the end; RAM of the process (VmRSS) and its peak (VmHWM)
+- memory    tracemalloc: peak of the run and the allocation sites with the most
+            memory at the end; RAM of the process (VmRSS) and its peak (VmHWM).
+            tracemalloc sees the numpy arrays, not the temporaries inside the numba
+            kernels: those only show up in the RAM peak.
 
 Results: data/benchmarks/profile_Nx<Nx>.json, data/benchmarks/profile/<case>.prof
 (open with python -m pstats <file>.prof), plots/profile_Nx<Nx>_hotspots.png
@@ -109,19 +111,16 @@ def memory(case: dict, Nx: int, n: int, top: int) -> dict:
     reset_peak_rss()
     rss0 = proc_rss()
     tracemalloc.start()
-    res = C.run_serial(Nx, n, **case, warmup=False)
+    C.run_serial(Nx, n, **case, warmup=False)
     snap = tracemalloc.take_snapshot()
-    traced_end = tracemalloc.get_traced_memory()[0]
+    traced_end, traced_peak = tracemalloc.get_traced_memory()
     tracemalloc.stop()
     rss = proc_rss()
     # Lines of our code that hold the most memory at the end (numpy arrays count
     # at the line that created them)
     stats = snap.filter_traces([tracemalloc.Filter(True, "*DLR_rt*")]).statistics("lineno")
     return dict(
-        # PhaseTimer: largest extra memory a phase needed on top of its start
-        phase_peak_mib={k: max(m.get(k, 0) for m in res.mem_peak) / MIB
-                        for k in res.mem_peak[0]},
-        traced_end_mib=traced_end / MIB,
+        traced_end_mib=traced_end / MIB, traced_peak_mib=traced_peak / MIB,
         rss_start_mib=rss0.get("VmRSS"), rss_end_mib=rss.get("VmRSS"),
         rss_peak_mib=rss.get("VmHWM"),
         sites=[dict(site=str(s.traceback[0]), mib=s.size / MIB, count=s.count)
@@ -143,8 +142,8 @@ def report(rec: dict):
         print(f"  {r['func'][:55]:55s} {r['self_ms']:9.4f} {r['cum_ms']:9.4f} "
               f"{r['calls_per_sub_step']:15.1f}")
     print(f"  RAM start/end/peak {m['rss_start_mib']:.0f}/{m['rss_end_mib']:.0f}/"
-          f"{m['rss_peak_mib']:.0f} MiB, extra peak per phase [MiB]: "
-          + ", ".join(f"{k} {v:.2f}" for k, v in m["phase_peak_mib"].items()))
+          f"{m['rss_peak_mib']:.0f} MiB, traced end/peak {m['traced_end_mib']:.2f}/"
+          f"{m['traced_peak_mib']:.2f} MiB")
     for s in m["sites"][:5]:
         print(f"    {s['mib']:8.3f} MiB  {s['site']}")
 

@@ -109,19 +109,21 @@ def _dx_upwind(KP, KP_left, KP_right, eigvals, dx):
 
     Column j is transported with speed eigvals[j]: backward difference if > 0,
     forward difference otherwise.
+    KP_left, KP_right are ghost points One pass only the difference each column needs
+
     """
     c = 1 / dx
-    backward = c * KP  # (KP[i] - KP[i-1]) / dx
-    backward[1:] -= c * KP[:-1]
-    backward[0, :] -= KP_left / dx
-    forward = -c * KP  # (KP[i+1] - KP[i]) / dx
-    forward[:-1] += c * KP[1:]
-    forward[-1, :] += KP_right / dx
-    for j in range(len(eigvals)):  # = np.where(eigvals > 0, backward, forward)
-        if eigvals[j] > 0:
-            forward[:, j] = backward[:, j]
-    return forward
-
+    Nx, r = KP.shape
+    dKP = np.empty_like(KP)
+    for i in range(Nx):
+        for j in range(r):
+            if eigvals[j] > 0:  # backward: (KP[i] - KP[i-1]) / dx
+                prev = KP_left[j] / dx if i == 0 else c * KP[i - 1, j]
+                dKP[i, j] = c * KP[i, j] - prev
+            else:               # forward: (KP[i+1] - KP[i]) / dx
+                succ = KP_right[j] / dx if i == Nx - 1 else c * KP[i + 1, j]
+                dKP[i, j] = -c * KP[i, j] + succ
+    return dKP
 
 @njit(cache=True)
 def _rk4(y, F, A, dt):
@@ -232,18 +234,26 @@ def add_basis(lr: LR, grid, F_b: np.ndarray, tol: float,
     change. Every subdomain has its own rng, so the result does not depend on the
     order in which the subdomains are updated (serial vs. MPI).
     """
-    _, sing_val, QT = _svd(F_b)
-    sing_val *= np.sqrt(grid.dx * grid.dmu)
-    thr = tol * np.sqrt(grid.Nx * grid.Nmu * (grid.dx * grid.dmu))
-    r_b = min(int(np.sum(sing_val > thr)), min(grid.Nx, grid.Nmu) - lr.r)  # r <= Nx, Nmu
-    if r_b == 0:
-        return lr
+    return LR(*_add_basis(lr.U, lr.S, lr.V, F_b, grid.dx, grid.dmu, tol, rng))
 
-    V_new = _orthonormal_new_columns(lr.V, QT[:r_b].T.copy(), grid.dmu)
-    U_new = _orthonormal_new_columns(lr.U, rng.random((grid.Nx, r_b)), grid.dx)
-    S = np.zeros((lr.r + r_b, lr.r + r_b))
-    S[:lr.r, :lr.r] = lr.S
-    return LR(np.hstack((lr.U, U_new)), S, np.hstack((lr.V, V_new)))
+@njit(cache=True)
+def _add_basis(U, S, V, F_b, dx, dmu, tol, rng):
+    """ 
+    Numba version of the add_basis function
+    """
+    Nx, Nmu, r = U.shape[0], V.shape[0], S.shape[0]
+    _, sing_val, QT = _svd(F_b)
+    sing_val = sing_val * np.sqrt(dx * dmu)
+    thr = tol * np.sqrt(Nx * Nmu * (dx * dmu))
+    r_b = min(int(np.sum(sing_val > thr)), min(Nx, Nmu) - r)  # r <= Nx, Nmu
+    if r_b == 0:
+        return U, S, V
+
+    V_new = _orthonormal_new_columns(V, np.ascontiguousarray(QT[:r_b].T), dmu)
+    U_new = _orthonormal_new_columns(U, rng.random((Nx, r_b)), dx)
+    S_new = np.zeros((r + r_b, r + r_b))
+    S_new[:r, :r] = S
+    return np.hstack((U, U_new)), S_new, np.hstack((V, V_new))
 
 
 def drop_basis(lr: LR, grid, tol: float, min_rank: int | None = None) -> LR:
@@ -252,15 +262,19 @@ def drop_basis(lr: LR, grid, tol: float, min_rank: int | None = None) -> LR:
     2-norm below tol (scaled), but keep at least min_rank.
     """
     min_rank = grid.min_rank if min_rank is None else min_rank
-    W, sing_val, ZT = _svd(lr.S)
+    return LR(*_drop_basis(lr.U, lr.S, lr.V, grid.dx, grid.dmu, tol, min_rank))
 
-    threshold = (tol * np.sqrt(grid.Nx * grid.Nmu * (grid.dx * grid.dmu)))**2
+
+@njit(cache=True)
+def _drop_basis(U, S, V, dx, dmu, tol, min_rank):
+    W, sing_val, ZT = _svd(S)
+    threshold = (tol * np.sqrt(U.shape[0] * V.shape[0] * (dx * dmu)))**2
     r = len(sing_val)
     sum_drop = sing_val[-1]**2
     while sum_drop < threshold and r > 0:
         r -= 1
         sum_drop += sing_val[r - 1]**2
     r = max(r, min_rank)
-
-    return LR(lr.U @ W[:, :r], np.diag(sing_val[:r]), lr.V @ ZT.T[:, :r])
-
+    # numba multiplies only contiguous arrays
+    return (U @ np.ascontiguousarray(W[:, :r]), np.diag(sing_val[:r]),
+            V @ np.ascontiguousarray(ZT.T[:, :r]))

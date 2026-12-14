@@ -6,12 +6,10 @@
 #   DLR_rt/benchmarks/d1x1/run_all.sh -n                 only print the commands
 #   nohup DLR_rt/benchmarks/d1x1/run_all.sh > run_all.out 2>&1 &   (survives logout)
 #
-# Groups: serial correctness scaling balancing presentation
+# Groups: serial scaling balancing
 #
-# Before the first run, the old results are moved (not deleted, plots/ and data/ are
-# not in git) to plots/archive/<date>/ and data/benchmarks/archive/<date>/.
-# The .npy/.pkl files for replot_presentation stay in data/benchmarks/.
-# Every benchmark writes its output to data/benchmarks/logs/<name>.log. A failing
+# A rerun overwrites the results of the same benchmark (data/ and plots/ are not in
+# git: move them away first to keep them). Every benchmark writes its output to data/benchmarks/logs/<name>.log. A failing
 # benchmark does not stop the others, the summary at the end lists it.
 #
 # Clean timings: nothing else running on the machine, the MPI ranks are bound to
@@ -25,7 +23,6 @@ PY="$ENV_BIN/python"
 MPIRUN="$ENV_BIN/mpirun --bind-to core --map-by core"
 NP="${NP:-16}"                  # max MPI processes
 SERIAL_CORE="${SERIAL_CORE:-20}"
-STAMP="$(date +%Y-%m-%d_%H%M)"
 LOGS="$ROOT/data/benchmarks/logs"
 B="DLR_rt.benchmarks.d1x1"
 STD="--Nx 2048 --Nmu 128 --tol 1e-7 --repeat 3"   # the standard setup of the thesis
@@ -35,11 +32,11 @@ SELECTED=()
 for arg in "$@"; do
     case "$arg" in
         -n|--dry-run) DRY=1 ;;
-        serial|correctness|scaling|balancing|presentation) SELECTED+=("$arg") ;;
+        serial|scaling|balancing) SELECTED+=("$arg") ;;
         *) echo "Unknown argument: $arg"; exit 1 ;;
     esac
 done
-[ ${#SELECTED[@]} -eq 0 ] && SELECTED=(serial correctness scaling balancing presentation)
+[ ${#SELECTED[@]} -eq 0 ] && SELECTED=(serial scaling balancing)
 
 FAILED=()
 T_START=$(date +%s)
@@ -97,17 +94,7 @@ if [ "$DRY" -eq 0 ]; then
     if [ -n "$(cd "$ROOT" && git status --porcelain --untracked-files=no)" ]; then
         echo "WARNING: uncommitted changes, the records will show git_dirty = true"
     fi
-
-    ### Archive the old results
-    mkdir -p "$ROOT/plots/archive/$STAMP" "$ROOT/data/benchmarks/archive/$STAMP" "$LOGS"
-    find "$ROOT/plots" -mindepth 1 -maxdepth 1 ! -name archive ! -name .gitkeep \
-        -exec mv -t "$ROOT/plots/archive/$STAMP" {} +
-    find "$ROOT/data/benchmarks" -maxdepth 1 -name "*.json" \
-        -exec mv -t "$ROOT/data/benchmarks/archive/$STAMP" {} +
-    find "$LOGS" -maxdepth 1 -name "*.log" \
-        -exec mv -t "$ROOT/data/benchmarks/archive/$STAMP" {} +
-    echo "Old plots    -> plots/archive/$STAMP"
-    echo "Old results  -> data/benchmarks/archive/$STAMP"
+    mkdir -p "$LOGS"
 fi
 echo "Groups: ${SELECTED[*]}"
 echo
@@ -116,15 +103,14 @@ for group in "${SELECTED[@]}"; do
     case "$group" in
 
     serial)
-        for e in nx nmu tol domains memory; do
-            run "serial_$e" taskset -c "$SERIAL_CORE" $PY -m $B.serial $e
+        SERIAL="taskset -c $SERIAL_CORE $PY -m"
+        for e in nx nmu tol domains memory eps dd; do
+            run "serial_$e" $SERIAL $B.serial $e
         done
         run serial_combined $PY -m $B.serial plot combined
-        ;;
-
-    correctness)
-        run correctness $MPIRUN -n 8 $PY -m $B.correctness
-        run correctness_compare $MPIRUN -n 4 $PY -m $B.correctness compare 8
+        run costmodel $SERIAL $B.costmodel
+        run profiling_Nx2048 $SERIAL $B.profiling run
+        run profiling_Nx8192 $SERIAL $B.profiling run --Nx 8192 --n_domains 1
         ;;
 
     scaling)
@@ -180,9 +166,6 @@ for group in "${SELECTED[@]}"; do
             --mfp 5 --every 50
         ;;
 
-    presentation)
-        run replot_presentation $PY -m DLR_rt.examples.d1x1.replot_presentation
-        ;;
     esac
 done
 

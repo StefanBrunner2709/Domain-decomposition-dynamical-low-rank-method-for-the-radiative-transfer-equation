@@ -33,7 +33,7 @@ DLR_rt/
       split.py  shift.py
   benchmarks/d1x1/
     runner.py      run serial / MPI, system info, JSON  (from common.py)
-    serial.py correctness.py costmodel.py profiling.py qr_compare.py
+    serial.py costmodel.py profiling.py
     hpc.py         all MPI runs: scaling, asymmetric, balance (one p per launch)
   tests/
     d1x1/          test_<module>.py, one per module above
@@ -45,7 +45,9 @@ DLR_rt/
 
 Removed: `balancing/state.py` (-> subdomain.py), `domains.py` (-> grid, subdomain,
 solver, result), `QR_BACKEND` switch, `benchmarks/d1x1/qr_compare.py`, the
-`__main__` blocks in domains.py / mpi.py (self-checks -> tests).
+`__main__` blocks in domains.py / mpi.py (self-checks -> tests),
+`benchmarks/d1x1/{scaling,balancing,correctness}.py` (-> hpc.py, serial.py dd,
+tests: test_original_solver, test_mpirun), `examples/d1x1/replot_presentation.py`.
 
 ## API after the restructure
 

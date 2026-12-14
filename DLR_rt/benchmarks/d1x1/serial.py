@@ -12,9 +12,12 @@ Serial benchmarks of the 1x1d DLR solver on one core.
 nx, nmu: cost per step against the grid size, fit a + b N (fixed + linear part).
 tol:     cost per step against the low rank, set by the tolerance.
 domains: serial domain decomposition, cost per additional subdomain.
-memory:  full f vs. low-rank storage, extra peak memory per phase (tracemalloc).
+memory:  full f vs. low-rank storage and the peak memory of a run (tracemalloc).
 eps:     rank against eps = mean free path (coeff = 1/eps), beam and tanh inflow.
          Not a timing benchmark, dt and t_f depend on eps (see measure_eps).
+dd:      error of the domain decomposition against one domain (rel. L2), against
+         the number of subdomains, the tolerance and the time step. Not a timing
+         benchmark either.
 
 Pin to a core outside the MPI range (mpirun binds rank i to core i), one run at a time.
 Results: data/benchmarks/serial_<experiment>.json,
@@ -46,7 +49,14 @@ EXPERIMENTS = {
     # Rank against eps = mean free path (coeff = 1/eps), not a timing benchmark
     "eps": [dict(eps=e, inflow=inflow) for inflow in ["beam", "tanh"]
             for e in [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0]],
+    # tol and dt with 4 subdomains; dt also at tol 1e-8, where the rank truncation
+    # is negligible and the coupling error remains
+    "dd": [dict(sweep="n", n_domains=n) for n in [2, 4, 8, 16]]
+    + [dict(sweep="tol", tol=tol) for tol in [1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8]]
+    + [dict(sweep="dt", cfl=cfl, tol=tol) for tol in [1e-5, 1e-8]
+       for cfl in [0.4, 0.2, 0.1, 0.05]],
 }
+DD = dict(Nx=256, Nmu=64, r=5, t_f=0.5, cfl=0.25, tol=1e-5)  # the dd case
 
 
 def measure(Nx, Nmu, n_domains=1, tol=1e-5, t_f=0.2, cfl=0.25, r0=5, seed=0,
@@ -84,15 +94,12 @@ def measure(Nx, Nmu, n_domains=1, tol=1e-5, t_f=0.2, cfl=0.25, r0=5, seed=0,
     )
 
     if trace_memory:
-        # Own run, tracemalloc makes the code much slower. PhaseTimer resets the
-        # tracemalloc peak in every phase, so take the extra memory per phase from
-        # res.mem_peak, not the global peak.
+        # Own run, tracemalloc makes the code much slower. It sees the numpy
+        # arrays, not the temporaries inside the numba kernels.
         tracemalloc.start()
-        res = C.run_serial(Nx, n_domains, **case, warmup=False)
-        rec["mem_current_end"] = tracemalloc.get_traced_memory()[0]
+        C.run_serial(Nx, n_domains, **case, warmup=False)
+        rec["mem_end"], rec["mem_peak"] = tracemalloc.get_traced_memory()
         tracemalloc.stop()
-        rec["mem_peak_phase"] = {k: max(m.get(k, 0) for m in res.mem_peak)
-                                 for k in res.mem_peak[0]}
     return rec
 
 
@@ -149,6 +156,19 @@ def measure_eps(eps, inflow, Nx=256, Nmu=128, tol=1e-6, cfl=0.25, r0=5, seed=0,
     )
 
 
+def measure_dd(sweep: str, n_domains: int = 4, **change) -> dict:
+    """Rel. L2 error of n subdomains against one domain, over time and at t_f."""
+    case = {**DD, **change}
+    Nx = case.pop("Nx")
+    one, dd = (C.run_serial(Nx, n, **case, warmup=False, snap_every=10)
+               for n in (1, n_domains))
+    err = [float(np.linalg.norm(a - b) / np.linalg.norm(b)) if b.any() else None
+           for a, b in zip(dd.snap_f, one.snap_f)]  # f(0) = 0
+    return dict(sweep=sweep, Nx=Nx, n_domains=n_domains, **case,
+                dt=C.dt_of(Nx, case["cfl"]), rel_l2=err[-1], t=list(dd.snap_t),
+                rel_l2_t=err, rank_max=int(np.max(dd.rank_hist)))
+
+
 def run(name: str):
     info = C.system_info()
     C.print_system_info(info)
@@ -161,6 +181,10 @@ def run(name: str):
                   f"rank_eff final/max {rec['rank_eff_final']:2d}/{rec['rank_eff_max']:2d}"
                   f"  lr.r max {rec['rank_max']:2d}  aniso {rec['anisotropy']:.2e}  "
                   f"{rec['runtime']:6.1f} s" + ("" if rec["finite"] else "  UNSTABLE"))
+        elif name == "dd":
+            rec = measure_dd(**cfg)
+            print(f"{rec['sweep']:4s} n={rec['n_domains']:3d} tol={rec['tol']:.0e} "
+                  f"dt={rec['dt']:.1e}  rel L2 = {rec['rel_l2']:.2e}")
         else:
             rec = measure(**cfg)
             print(f"Nx={rec['Nx']:5d} Nmu={rec['Nmu']:5d} dom={rec['n_domains']:3d} "
@@ -265,9 +289,48 @@ def plot_eps():
         save(fig, "serial_eps")
 
 
+def plot_dd():
+    """DD error vs. n and over time; vs. the tolerance and the time step."""
+    records = C.load_json("serial_dd")["records"]
+    by = lambda sweep: [r for r in records if r["sweep"] == sweep]  # noqa: E731
+    ylabel = "rel. $L^2$ error vs. 1 domain"
+    with plt.rc_context(STYLE):
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5.5))
+        n = [r["n_domains"] for r in by("n")]
+        ax1.loglog(n, [r["rel_l2"] for r in by("n")], "o-")
+        ax1.set_xscale("log", base=2)
+        data_xticks(ax1, n)
+        ax1.set(xlabel="subdomains $n$", ylabel=ylabel, title="Error at $t_f$")
+        for i, r in enumerate(by("n")):
+            t, e = zip(*[(t, e) for t, e in zip(r["t"], r["rel_l2_t"]) if e])
+            ax2.semilogy(t, e, color=f"C{i}", label=f"n = {r['n_domains']}")
+        ax2.set(xlabel="$t$", ylabel=ylabel, title="Error over time")
+        ax2.legend()
+        fig.tight_layout()
+        save(fig, "serial_dd")
+
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5.5))
+        ax1.loglog([r["tol"] for r in by("tol")], [r["rel_l2"] for r in by("tol")],
+                   "o-")
+        ax1.invert_xaxis()
+        ax1.set(xlabel="tolerance", ylabel=ylabel, title="Error vs. tolerance")
+        for i, tol in enumerate(sorted({r["tol"] for r in by("dt")}, reverse=True)):
+            recs = [r for r in by("dt") if r["tol"] == tol]
+            ax2.loglog([r["dt"] for r in recs], [r["rel_l2"] for r in recs], "o-",
+                       color=f"C{i}", label=f"tol = {tol:.0e}")
+        ax2.set(xlabel=r"$\Delta t$", ylabel=ylabel, title="Error vs. time step")
+        ax2.legend()
+        for ax in (ax1, ax2):
+            ax.grid(True, which="both", alpha=0.3)
+        fig.tight_layout()
+        save(fig, "serial_dd_sweeps")
+
+
 def plot(name: str):
     if name == "eps":
         return plot_eps()
+    if name == "dd":
+        return plot_dd()
     records = C.load_json(f"serial_{name}")["records"]
     get = lambda key: [r[key] for r in records]  # noqa: E731
     r0 = records[0]
@@ -334,19 +397,17 @@ def plot(name: str):
             x = get("Nx")
             square = all(r["Nx"] == r["Nmu"] for r in records)
             xlabel = r"$N_x = N_\mu$" if square else rf"$N_x$ ($N_\mu$ = {r0['Nmu']})"
-            lowrank = np.array(get("mem_lowrank")) / MIB
-            peak = np.array([max(r["mem_peak_phase"].values()) for r in records]) / MIB
-            ax1.loglog(x, np.array(get("mem_full")) / MIB, "s-", label="full $f$")
-            ax1.loglog(x, lowrank + peak, "^-",
-                       label="low-rank + largest extra peak of a phase")
+            full, lowrank, peak, end = (np.array(get(k)) / MIB for k in
+                                        ("mem_full", "mem_lowrank", "mem_peak",
+                                         "mem_end"))
+            ax1.loglog(x, full, "s-", label="full $f$")
+            ax1.loglog(x, peak, "^-", label="peak of the run (tracemalloc)")
             ax1.loglog(x, lowrank, "o-", label="low-rank storage $U, S, V$")
             ax1.set(xlabel=xlabel, ylabel="memory (MiB)",
                     title="Storage and working memory")
-            for ph in r0["mem_peak_phase"]:
-                ax2.loglog(x, [r["mem_peak_phase"][ph] / MIB for r in records], "o-",
-                           label=ph)
-            ax2.set(xlabel=xlabel, ylabel="extra peak memory (MiB)",
-                    title="Extra peak memory per phase (tracemalloc)")
+            ax2.loglog(x, peak - end, "o-", label="peak - memory at the end")
+            ax2.set(xlabel=xlabel, ylabel="working memory (MiB)",
+                    title="Working memory of the time steps")
             data_xticks(ax1, x)
             data_xticks(ax2, x)
             title = f"Memory ({fixed})"

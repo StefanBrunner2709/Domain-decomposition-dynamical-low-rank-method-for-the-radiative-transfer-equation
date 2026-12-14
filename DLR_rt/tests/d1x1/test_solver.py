@@ -14,7 +14,7 @@ import pytest
 
 from DLR_rt.src.d1x1.inflow import beam, tanh
 from DLR_rt.src.d1x1.solver import step
-from DLR_rt.tests.d1x1.conftest import NMU, TOL, rel_l2, run, run_ranks
+from DLR_rt.tests.d1x1.conftest import NMU, NX, R0, T_F, TOL, rel_l2, run, run_ranks
 
 REFERENCE = Path(__file__).parent / "data" / "reference.npz"
 # Reproducible to round-off with ranks changing, unlike tanh, n = 4, min_rank = 5:
@@ -88,6 +88,25 @@ def test_decomposition_close_to_one_domain(n):
     f1 = run(1).f()
     assert rel_l2(run(n).f(), f1) < 1e-3
     assert rel_l2(run(n, isolated=True).f(), f1) > 0.5
+
+
+def test_original_solver():
+    """
+    One subdomain is the original solver (examples/d1x1/dlr_inflow): the same ranks,
+    f to round-off (numba kernels, other summation order).
+    """
+    from DLR_rt.examples.d1x1 import dlr_inflow
+    from DLR_rt.src.d1x1.domains import setup
+    from DLR_rt.src.grid import Grid_1x1d
+    from DLR_rt.src.lr import LR as OriginalLR
+
+    s = setup(NX, NMU, R0, 1)[0]  # the same initial condition and rng as run(1)
+    lr, _, ranks, _, _ = dlr_inflow.integrate(
+        OriginalLR(s.lr.U, s.lr.S, s.lr.V), Grid_1x1d(NX, NMU, R0), T_F,
+        0.25 / (NX + 1), tol_sing_val=TOL, drop_tol=TOL, rng=s.rng)
+    res = run(1, inflow=tanh)
+    assert res.rank_hist[0] == list(ranks)
+    assert rel_l2(res.f(), lr.U @ lr.S @ lr.V.T) < 1e-11
 
 
 def test_isolated_one_domain_is_coupled():
