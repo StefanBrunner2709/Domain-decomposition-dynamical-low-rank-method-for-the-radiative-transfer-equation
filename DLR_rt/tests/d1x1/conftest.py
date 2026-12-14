@@ -55,13 +55,14 @@ def run(n=4, Nx=NX, Nmu=NMU, t_f=T_F, tol=TOL, inflow=beam, **kw):
     return integrate(subs, t_f, 0.25 / (Nx + 1), tol, inflow, progress=False, **kw)
 
 
-def run_ranks(p, n=6, balance=None, **kw):
+def run_ranks(p, n=6, bounds=None, balance=None, **kw):
     """
-    run on p fake ranks, an even block of the n subdomains each, joined by mpi.gather.
+    run on p fake ranks, joined by mpi.gather. bounds: the start split, default even.
     balance: kw of make_balancer, e.g. dict(strategy="split", every=10).
     """
+    bounds = even_bounds(n, p) if bounds is None else bounds
+
     def fn(comm):
-        bounds = even_bounds(n, p)
         bal = make_balancer(comm=comm, bounds=bounds, **balance) if balance else None
         mine = slice_of(bounds, comm.Get_rank())
         return gather(comm, run(n, comm=comm, balancer=bal, mine=mine, **kw))

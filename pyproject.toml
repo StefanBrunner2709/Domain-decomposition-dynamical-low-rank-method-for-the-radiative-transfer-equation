@@ -35,6 +35,10 @@ packages = ["DLR_rt"]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.pytest.ini_options]
+markers = ["slow: real mpirun runs, minutes; run them with pytest -m slow"]
+addopts = "-m 'not slow'"
+
 [tool.ruff.lint]
 select = [
     # pycodestyle
