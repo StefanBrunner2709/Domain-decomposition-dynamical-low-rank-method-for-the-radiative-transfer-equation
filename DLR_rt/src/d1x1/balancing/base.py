@@ -1,29 +1,21 @@
 """
-What all load balancers share: when to act, measuring the load, logging.
+Dynamic load balancing: what all strategies share, and strategy 1 (reassign).
 
 Every `every` steps (top of the time loop in solver.integrate, before the edge
-exchange) BaseBalancer.step measures the busy seconds per step of every local
-subdomain since the last rebalance and hands them to the strategy's rebalance().
-Each strategy only implements rebalance(t, subs, w) -> (subs, n_moved):
+exchange) Balancer.step measures the busy seconds per step of every local subdomain
+since the last rebalance and hands them to rebalance(t, subs, w) -> (subs, n_moved):
 
-    reassign.ReassignBalancer   move whole subdomains between the ranks
-    split.SplitBalancer         split expensive subdomains, then reassign
-    shift.ShiftBalancer         move grid rows across the rank interfaces
+    Balancer        reassign: move whole subdomains between the processes
+    SplitBalancer   split expensive subdomains, then reassign       (split.py)
+    ShiftBalancer   move grid rows across the process interfaces    (shift.py)
 
-Every rank always keeps a non-empty contiguous block, so the neighbour ranks of
-the edge exchange stay rank - 1 and rank + 1.
+Every process always keeps a non-empty contiguous block, so the neighbours of the
+edge exchange stay rank - 1 and rank + 1.
 """
-from time import perf_counter
-
 import numpy as np
-from mpi4py import MPI
 
+from DLR_rt.src.d1x1.balancing.partition import balanced_bounds, max_block, owners
 from DLR_rt.src.d1x1.domains import Subdomain
-
-
-def measured_load(subs: list[Subdomain], n_steps: int) -> np.ndarray:
-    """Busy seconds per step of every subdomain since the last rebalance."""
-    return np.array([(s.timer.total - s.busy0) / max(1, n_steps) for s in subs])
 
 
 def migrate(comm, old: list[int], new: list[int], subs: list[Subdomain]):
@@ -43,99 +35,91 @@ def migrate(comm, old: list[int], new: list[int], subs: list[Subdomain]):
     return [s for _, s in items]
 
 
-class BaseBalancer:
+class Balancer:
     """
-    Parameters
-    ----------
-    comm : MPI communicator
-    bounds : list[int]
-        Current split, rank k owns the subdomains bounds[k]:bounds[k+1].
-    every : int
-        Rebalance every `every` steps.
-    eps : float
-        Tolerated imbalance; differences below it are treated as noise. The exact
-        meaning per strategy is in its docstring.
+    Strategy 1, reassign: the contiguous split of the measured weights with the
+    smallest slowest process (balanced_bounds), the subdomains migrate to their new
+    owners. Only the owner changes, never the geometry; the rng moves with its
+    subdomain, so the result stays bit-identical to serial.
+
+    bounds : current split, process k owns the subdomains bounds[k]:bounds[k+1]
+    every  : rebalance every `every` steps
+    eps    : minimum relative gain of the slowest process for a migration, else the
+             timing noise flips between nearly equal splits. Split and shift use it
+             as their tolerated imbalance, see there.
     """
-    name = "base"
+    name = "reassign"
 
     def __init__(self, comm, bounds, every: int = 50, eps: float = 0.05):
         assert len(bounds) == comm.Get_size() + 1, "bounds must be of length p + 1"
         assert every >= 1, "every must be at least 1"
-        self.comm = comm
-        self.p, self.rank = comm.Get_size(), comm.Get_rank()
+        self.comm, self.p, self.rank = comm, comm.Get_size(), comm.Get_rank()
         self.bounds = [int(b) for b in bounds]  # python ints, numpy ints are not JSON
         self.every, self.eps = every, eps
-        self.n_steps = 0   # length of the current measurement window in steps
-        self._step0 = 0    # step of the last rebalance
-        self.events = []   # (step, t, elapsed, moved) of every rebalance
+        # Only for the summary (plots, JSON), not needed for the balancing itself
+        self.n_rebalances = self.n_moved = 0
         self.history = [(0.0, list(self.bounds))]  # (t, bounds) after every change
-        self.layout = []   # (t, Nx of every subdomain, bounds) after every change
-        self.loads = []    # (t, busy seconds per step of every rank) per rebalance
+        self.layout = []  # (t, Nx of every subdomain, bounds) after every change
 
-    @classmethod
-    def from_local(cls, comm, n_local: int, **kw):
-        """Bounds from the number of local subdomains on every rank."""
-        counts = comm.allgather(n_local)
-        return cls(comm, [0, *np.cumsum(counts)], **kw)
+    ### Called by the solver
 
     def step(self, step: int, t: float, subs: list[Subdomain]) -> list[Subdomain]:
-        """Call at the top of the time loop, collectively on all ranks."""
+        """Call at the top of the time loop, collectively on all processes."""
         if step == 0 or step % self.every:
             return subs
-        t0 = perf_counter()
         if not self.layout:
-            self.layout.append((0.0, self._sizes(subs), list(self.bounds)))
-        self.n_steps = step - self._step0
-        w = measured_load(subs, self.n_steps)
+            self._log(0.0, subs)  # layout before the first change
+        # 1) Measure: busy seconds per step of every local subdomain in this window
+        w = np.array([(s.timer.total - s.busy0) / self.every for s in subs])
+        # 2) - 5) The strategy: new local subdomains and how many changed owner
         subs, moved = self.rebalance(t, list(subs), w)
         assert len(subs) == self.bounds[self.rank + 1] - self.bounds[self.rank] >= 1, \
-            f"rank {self.rank} holds {len(subs)} subdomains, bounds say otherwise"
+            f"process {self.rank} holds {len(subs)} subdomains, bounds say otherwise"
         for s in subs:  # the next window starts now
             s.busy0 = s.timer.total
-        self._step0 = step
-        self._log(step, t, subs, moved, float(w.sum()), perf_counter() - t0)
+        self.n_rebalances += 1
+        self.n_moved += moved
+        self._log(t, subs)
         return subs
 
+    ### Strategy (split.py and shift.py override rebalance)
+
     def rebalance(self, t: float, subs: list[Subdomain], w: np.ndarray):
-        """Strategy: new local subdomains and the number of migrated ones."""
-        raise NotImplementedError
+        """New local subdomains and the number of subdomains that changed owner."""
+        w_all, _, _ = self.gather(subs, w)  # 2) all weights, the same everywhere
+        return self.reassign(subs, w_all, self.eps)
+
+    def reassign(self, subs: list[Subdomain], w, eps: float):
+        """Best contiguous split of the global weights w, migrate if it pays."""
+        old, new = self.bounds, balanced_bounds(w, self.p)  # 3) best split
+        # 4) Hysteresis: the slowest process has to get at least eps faster
+        if new == old or max_block(w, new) > (1 - eps) * max_block(w, old):
+            return subs, 0
+        self.bounds = new
+        moved = int(np.sum(owners(old) != owners(new)))
+        return migrate(self.comm, old, new, subs), moved  # 5) move the subdomains
 
     def gather(self, subs: list[Subdomain], w):
-        """Weight, Nx and rank of every subdomain, global and the same on all ranks."""
+        """Weight, Nx and rank of every subdomain, global and the same everywhere."""
         local = [(float(wi), s.Nx, s.r) for wi, s in zip(w, subs)]
         a = np.array([x for part in self.comm.allgather(local) for x in part])
         return a[:, 0], a[:, 1].astype(int), a[:, 2].astype(int)
 
-    def _sizes(self, subs) -> list[int]:
-        return [n for part in self.comm.allgather([s.Nx for s in subs]) for n in part]
+    ### Logging for the summary
 
-    def _log(self, step, t, subs, moved, load, elapsed):
-        parts = self.comm.allgather(([s.Nx for s in subs], load))
-        sizes = [n for sz, _ in parts for n in sz]
-        self.loads.append((t, [ld for _, ld in parts]))
+    def _log(self, t: float, subs: list[Subdomain]):
+        sizes = [n for part in self.comm.allgather([s.Nx for s in subs]) for n in part]
         if self.bounds != self.history[-1][1]:
             self.history.append((t, list(self.bounds)))
-        if (sizes, self.bounds) != tuple(self.layout[-1][1:]):
+        if not self.layout or (sizes, self.bounds) != self.layout[-1][1:]:
             self.layout.append((t, sizes, list(self.bounds)))
-        elapsed = self.comm.allreduce(elapsed, op=MPI.MAX)
-        self.events.append((step, t, elapsed, moved))
-
-    @property
-    def n_moved(self) -> int:
-        return sum(e[3] for e in self.events)
-
-    @property
-    def n_domains(self) -> int:
-        return self.bounds[-1]
 
     def summary(self) -> dict:
-        """Everything for the benchmark JSON (the same on every rank)."""
+        """Everything for the benchmark JSON (the same on every process)."""
         return dict(name=self.name, every=self.every, eps=self.eps,
-                    n_rebalances=len(self.events), n_changes=len(self.history) - 1,
-                    n_moved=self.n_moved, n_domains=self.n_domains,
-                    cost=float(sum(e[2] for e in self.events)),
-                    history=self.history, layout=self.layout, loads=self.loads,
-                    **self.extra())
+                    n_rebalances=self.n_rebalances, n_changes=len(self.history) - 1,
+                    n_moved=self.n_moved, n_domains=self.bounds[-1],
+                    history=self.history, layout=self.layout, **self.extra())
 
     def extra(self) -> dict:
         """Strategy-specific entries of the summary."""

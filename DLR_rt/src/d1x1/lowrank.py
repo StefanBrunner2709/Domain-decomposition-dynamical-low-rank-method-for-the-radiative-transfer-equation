@@ -235,7 +235,7 @@ def add_basis(lr: LR, grid, F_b: np.ndarray, tol: float,
     _, sing_val, QT = _svd(F_b)
     sing_val *= np.sqrt(grid.dx * grid.dmu)
     thr = tol * np.sqrt(grid.Nx * grid.Nmu * (grid.dx * grid.dmu))
-    r_b = min(int(np.sum(sing_val > thr)), grid.Nmu - lr.r)  # rank <= Nmu
+    r_b = min(int(np.sum(sing_val > thr)), min(grid.Nx, grid.Nmu) - lr.r)  # r <= Nx, Nmu
     if r_b == 0:
         return lr
 
