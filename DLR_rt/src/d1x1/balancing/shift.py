@@ -32,7 +32,7 @@ def plan_shifts(load, n, first, last, cost: CostModel, eps: float = 0.05,
     Rows to move across every interface k (between process k and k + 1), + = right.
 
     load: busy seconds per step of every process, n: its number of subdomains,
-    first / last: its first and last subdomain as Edge. cost: CostModel (its plain
+    first / last: its first and last subdomain as Edge. cost: CostModel (its complexity
     fallback works too, only ratios are used).
 
     The work that has to cross interface k for equal loads is the prefix excess

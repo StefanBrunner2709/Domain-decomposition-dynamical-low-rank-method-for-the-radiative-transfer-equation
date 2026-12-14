@@ -3,7 +3,11 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from DLR_rt.src.d1x1.balancing.costmodel import CostModel, cost_features, plain_cost
+from DLR_rt.src.d1x1.balancing.costmodel import (
+    CostModel,
+    complexity_cost,
+    cost_features,
+)
 
 NMU = 64
 TRUE = np.array([8e-4, 7e-7, 4e-9, 1e-10])  # a, l, b, c in seconds
@@ -45,10 +49,10 @@ def test_fit_with_noise_predicts_within_noise():
     assert np.median(abs(pred / np.array(y) - 1)) < 0.03
 
 
-def test_plain_fallback_and_window():
+def test_complexity_fallback_and_window():
     cm = CostModel(NMU, max_samples=10, min_samples=6)
     assert cm.coef is None and cm.coef_list() is None
-    assert cm(100, 7) == plain_cost(100, NMU, 7)
+    assert cm(100, 7) == complexity_cost(100, NMU, 7)
     cm.add(*samples(n=5))
     cm.fit()
     assert cm.coef is None  # too few samples
@@ -59,7 +63,7 @@ def test_plain_fallback_and_window():
 
 
 def test_row_share():
-    assert np.isclose(CostModel(NMU).row_share(100, 7), 49 / plain_cost(100, NMU, 7))
+    assert np.isclose(CostModel(NMU).row_share(100, 7), 49 / complexity_cost(100, NMU, 7))
     cm = fitted()
     a, lin, b, c = TRUE
     assert np.isclose(cm.row_share(200, 10),
@@ -71,7 +75,7 @@ def test_row_share():
 def test_scale():
     cm = CostModel(32)
     assert np.isclose(cm.scale(3.0, 128, 10, 64, 8),
-                      3.0 * plain_cost(64, 32, 8) / plain_cost(128, 32, 10))
+                      3.0 * complexity_cost(64, 32, 8) / complexity_cost(128, 32, 10))
     # two halves cost more than the parent (Nmu r^2 + r^3 is paid twice)
     assert 1.5 < cm.scale(3.0, 128, 10, 64, 10) < 3.0
 

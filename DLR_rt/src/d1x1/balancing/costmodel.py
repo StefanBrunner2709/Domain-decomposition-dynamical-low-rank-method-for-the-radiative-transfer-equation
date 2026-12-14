@@ -1,19 +1,22 @@
 """
-Cost of one time step of a subdomain, calibrated from measured busy times.
+Cost of one time step of a subdomain.
 
-    t = a + l Nx + b (Nx + Nmu) r^2 + c r^3   (seconds per step)
+    complexity model   (Nx + Nmu) r^2 + r^3                  leading-order operations
+    calibrated model   t = a + l Nx + b (Nx + Nmu) r^2 + c r^3   (seconds per step)
 
+The calibrated model adds the fixed cost per subdomain (a) and the cost per grid
+point (l) to the complexity model, fitted to the measured busy times.
 The balancers always balance on measured times. The model is only used to
 estimate what has not been measured yet: the children of a split (split.py) and
-the cost of one grid row (shift.py). Until it is fitted, the plain model
-(Nx + Nmu) r^2 + r^3 is used; only ratios of it matter.
+the cost of one grid row (shift.py). Until it is fitted, the complexity model is
+used; only ratios of it matter.
 """
 import numpy as np
 from scipy.optimize import nnls
 
 
-def plain_cost(Nx, Nmu: int, r):
-    """Plain model of one step, (Nx + Nmu) r^2 + r^3, no fixed cost."""
+def complexity_cost(Nx, Nmu: int, r):
+    """Complexity model of one step, (Nx + Nmu) r^2 + r^3, no fixed cost."""
     r = np.asarray(r, dtype=float)
     return (np.asarray(Nx, dtype=float) + Nmu) * r**2 + r**3
 
@@ -25,13 +28,13 @@ def cost_features(Nx: int, Nmu: int, r_hist) -> np.ndarray:
 
 
 class CostModel:
-    """Calibrated cost model, the plain model until there are enough samples."""
+    """Calibrated cost model, the complexity model until there are enough samples."""
 
     def __init__(self, Nmu: int | None = None, max_samples: int = 2000,
                  min_samples: int = 6):
         self.Nmu, self.max_samples, self.min_samples = Nmu, max_samples, min_samples
         self.X, self.y = [], []
-        self.coef = None  # (a, l, b, c), None = plain model
+        self.coef = None  # (a, l, b, c), None = complexity model
 
     def calibrate(self, comm, subs, w, n_steps: int):
         """
@@ -62,7 +65,7 @@ class CostModel:
 
     def __call__(self, Nx, r):
         if self.coef is None:
-            return plain_cost(Nx, self.Nmu, r)
+            return complexity_cost(Nx, self.Nmu, r)
         a, lin, b, c = self.coef
         r, Nx = np.asarray(r, dtype=float), np.asarray(Nx, dtype=float)
         return a + lin * Nx + b * (Nx + self.Nmu) * r**2 + c * r**3
@@ -79,5 +82,5 @@ class CostModel:
         return float((lin + b * r**2) / self(Nx, r))
 
     def coef_list(self) -> list[float] | None:
-        """The fitted coefficients for the JSON summary, None = plain model."""
+        """The fitted coefficients for the JSON summary, None = complexity model."""
         return None if self.coef is None else [float(c) for c in self.coef]

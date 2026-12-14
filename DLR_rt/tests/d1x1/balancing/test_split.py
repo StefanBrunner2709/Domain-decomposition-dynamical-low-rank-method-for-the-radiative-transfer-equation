@@ -8,7 +8,7 @@ import json
 import numpy as np
 import pytest
 
-from DLR_rt.src.d1x1.balancing.costmodel import CostModel, plain_cost
+from DLR_rt.src.d1x1.balancing.costmodel import CostModel, complexity_cost
 from DLR_rt.src.d1x1.balancing.split import SplitBalancer, plan_splits
 from DLR_rt.src.d1x1.domains import setup
 from DLR_rt.tests.d1x1.conftest import (
@@ -33,7 +33,7 @@ def plan(w, Nx, r, p=2, eps=0.1, min_size=8, max_new=10, Nmu=32):
 
 def test_plan_balanced_needs_nothing():
     Nx, r = [256] * 4, [5] * 4
-    w = plain_cost(Nx, 32, r)
+    w = complexity_cost(Nx, 32, r)
     todo, w_new = plan(w, Nx, r)
     assert todo == [] and np.array_equal(w_new, w)
 
@@ -41,7 +41,7 @@ def test_plan_balanced_needs_nothing():
 def test_plan_heavy_domain():
     """A subdomain heavier than all others together is split, children estimated."""
     Nx, r = [256] * 4, [30, 5, 5, 5]
-    w = plain_cost(Nx, 32, r)
+    w = complexity_cost(Nx, 32, r)
     todo, w_new = plan(w, Nx, r)
     child = CostModel(32).scale(w[0], 256, 30, 128, 30)
     assert todo == [0] and np.allclose(w_new, [child, child, *w[1:]])
@@ -51,7 +51,7 @@ def test_plan_heavy_domain():
 @pytest.mark.parametrize("kw", [dict(max_new=0), dict(min_size=129), dict(Nx=[40] * 4)])
 def test_plan_limits(kw):
     Nx, r = kw.pop("Nx", [256] * 4), [30, 5, 5, 5]
-    assert plan(plain_cost(Nx, 32, r), Nx, r, **kw)[0] == []
+    assert plan(complexity_cost(Nx, 32, r), Nx, r, **kw)[0] == []
 
 
 def test_plan_two_splits_needed():
@@ -60,7 +60,7 @@ def test_plan_two_splits_needed():
     two do (1.5 : 1.5). 25 % gain: kept for eps = 0.05, not for eps = 0.3.
     """
     Nx, r = [1000] * 3, [1] * 3
-    w = plain_cost(Nx, 1, r)
+    w = complexity_cost(Nx, 1, r)
     assert plan(w, Nx, r, eps=0.05, Nmu=1)[0] == [0, 1]
     assert plan(w, Nx, r, eps=0.05, max_new=1, Nmu=1)[0] == []
     assert plan(w, Nx, r, eps=0.3, Nmu=1)[0] == []
@@ -98,8 +98,8 @@ def consistent(out, lrs, grids, f_tol):
 
 
 def model_busy(step, subs):
-    """Busy seconds exactly as the plain model (deterministic)."""
-    return [1e-6 * float(plain_cost(s.Nx, s.grid.Nmu, s.r)) for s in subs]
+    """Busy seconds exactly as the complexity model (deterministic)."""
+    return [1e-6 * float(complexity_cost(s.Nx, s.grid.Nmu, s.r)) for s in subs]
 
 
 def test_step_splits_heavy_domain():
