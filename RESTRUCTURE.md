@@ -30,10 +30,11 @@ DLR_rt/
       costmodel.py calibrated cost per step (pure)
       geometry.py  split / merge of low-rank subdomains (pure)
       base.py      Balancer: when, measure, log; migrate()
-      reassign.py  split.py  shift.py
+      split.py  shift.py
   benchmarks/d1x1/
     runner.py      run serial / MPI, system info, JSON  (from common.py)
-    serial.py correctness.py scaling.py balancing.py costmodel.py hpc.py profiling.py
+    serial.py correctness.py costmodel.py profiling.py qr_compare.py
+    hpc.py         all MPI runs: scaling, asymmetric, balance (one p per launch)
   tests/
     d1x1/          test_<module>.py, one per module above
     legacy/        test_2x1d.py, test_util.py, old grid tests

@@ -30,7 +30,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib.text import Text  # noqa: E402
 
-from DLR_rt.benchmarks.d1x1 import correctness, scaling, serial  # noqa: E402
+from DLR_rt.benchmarks.d1x1 import correctness, hpc, serial  # noqa: E402
 import DLR_rt.src.d1x1.plotting as P  # noqa: E402
 from DLR_rt.src.d1x1.domains import RunResult, setup_domains  # noqa: E402
 from DLR_rt.src.d1x1.lowrank import LR  # noqa: E402
@@ -173,7 +173,7 @@ def correctness_errors():
 
 
 def strong_scaling(name: str = "tanh_Nx2048_n8_tf05"):
-    return f"bench_strong_{name}", scaling.summary_figure(
+    return f"bench_strong_{name}", hpc.summary_figure(
         "strong", load_archived(f"strong_{name}")["records"])
 
 

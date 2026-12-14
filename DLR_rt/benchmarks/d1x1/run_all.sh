@@ -44,6 +44,31 @@ done
 FAILED=()
 T_START=$(date +%s)
 
+HPC="$PY -m $B.hpc"
+P_LIST="1 2 4 8 16"             # p of the strong / weak series, <= NP
+
+# series <name> <experiment> "<p list>" <args...>: one launch per p, then merge
+series() {
+    local name="$1" experiment="$2" procs="$3"; shift 3
+    for p in $procs; do
+        run "${name}_p$p" $MPIRUN -n "$p" $HPC "$experiment" "$@"
+    done
+    run "${name}_merge" $HPC merge "$experiment" "$@"
+}
+
+# balance <name> "<p list>" "<strategies>" <args...>: one launch per strategy and
+# p, then merge
+balance() {
+    local name="$1" procs="$2" strategies="$3"; shift 3
+    for strategy in $strategies; do
+        for p in $procs; do
+            run "balance_${name}_${strategy}_p$p" $MPIRUN -n "$p" $HPC balance \
+                --strategy "$strategy" "$@"
+        done
+    done
+    run "balance_${name}_merge" $HPC merge balance "$@"
+}
+
 # run <name> <command...>: log to $LOGS/<name>.log, continue on failure
 run() {
     local name="$1"; shift
@@ -103,53 +128,56 @@ for group in "${SELECTED[@]}"; do
         ;;
 
     scaling)
-        # Strong scaling, 16 subdomains, every inflow
+        # Strong scaling, 16 subdomains, every inflow, plus 1 domain on 1 process
         for inflow in tanh beam pulse two_beam sharp_beam; do
-            run "strong_${inflow}_Nx2048" $MPIRUN -n $NP $PY -m $B.scaling strong \
-                $STD --t_f 1.0 --inflow $inflow
+            K="$STD --t_f 1.0 --inflow $inflow --n_domains 16"
+            run "single_${inflow}_Nx2048" $MPIRUN -n 1 $HPC single $K
+            series "strong_${inflow}_Nx2048" strong "$P_LIST" $K
         done
-        run strong_compare_Nx2048 $PY -m $B.scaling plot compare --Nx 2048
+        run inflows_Nx2048 $HPC merge inflows $STD --t_f 1.0 --n_domains 16
         # Larger and smaller problem, fewer subdomains
-        run strong_tanh_Nx4096 $MPIRUN -n $NP $PY -m $B.scaling strong \
-            --Nx 4096 --Nmu 128 --tol 1e-7 --repeat 3 --t_f 0.5 --inflow tanh
-        run strong_tanh_Nx128 $MPIRUN -n $NP $PY -m $B.scaling strong \
-            --Nx 128 --Nmu 128 --tol 1e-7 --repeat 3 --t_f 1.0 --inflow tanh
-        run strong_tanh_Nx2048_n8_tf05 $MPIRUN -n 8 $PY -m $B.scaling strong \
-            $STD --t_f 0.5 --inflow tanh --n_domains 8 --suffix _n8_tf05
-        # Weak scaling, 512 grid points per process
-        run weak_tanh_Nx512 $MPIRUN -n $NP $PY -m $B.scaling weak \
-            --Nx 512 --Nmu 128 --tol 1e-7 --repeat 3 --t_f 0.5 --inflow tanh
+        series strong_tanh_Nx4096 strong "$P_LIST" \
+            --Nx 4096 --Nmu 128 --tol 1e-7 --repeat 3 --t_f 0.5 --inflow tanh --n_domains 16
+        series strong_tanh_Nx128 strong "$P_LIST" \
+            --Nx 128 --Nmu 128 --tol 1e-7 --repeat 3 --t_f 1.0 --inflow tanh --n_domains 16
+        series strong_tanh_Nx2048_n8 strong "1 2 4 8" $STD --t_f 0.5 --inflow tanh --n_domains 8
+        # Weak scaling, 512 grid points and 1 subdomain per process
+        series weak_tanh_Nx512 weak "$P_LIST" \
+            --Nx 512 --Nmu 128 --tol 1e-7 --repeat 3 --t_f 0.5 --inflow tanh --n_domains 1
         # More subdomains per process, 8 processes
-        run domains_tanh_Nx2048 $MPIRUN -n 8 $PY -m $B.scaling domains \
-            $STD --t_f 0.5 --inflow tanh --procs 8
-        # Smaller subdomains at the boundaries or in the middle
-        run asymmetric_tanh_Nx2048 $MPIRUN -n 8 $PY -m $B.scaling asymmetric \
-            $STD --t_f 0.5 --inflow tanh --procs 8
-        run asymmetric_beam_Nx2048 $MPIRUN -n 8 $PY -m $B.scaling asymmetric \
-            $STD --t_f 1.0 --inflow beam --procs 8
+        for n in 8 16 32 64; do
+            run "domains_tanh_Nx2048_n$n" $MPIRUN -n 8 $HPC domains $STD --t_f 0.5 \
+                --inflow tanh --n_domains $n
+        done
+        run domains_tanh_Nx2048_merge $HPC merge domains $STD --t_f 0.5 --inflow tanh \
+            --n_domains 8
+        # Smaller subdomains at the boundaries or in the middle, 1 per process
+        for inflow in tanh beam; do
+            t_f=$([ $inflow = tanh ] && echo 0.5 || echo 1.0)
+            for layout in even boundary middle; do
+                run "asymmetric_${inflow}_$layout" $MPIRUN -n 8 $HPC asymmetric $STD \
+                    --t_f $t_f --inflow $inflow --n_domains 8 --layout $layout
+            done
+            run "asymmetric_${inflow}_merge" $HPC merge asymmetric $STD --t_f $t_f \
+                --inflow $inflow --n_domains 8
+        done
         ;;
 
     balancing)
-        # Static: even vs. balanced split with measured weights
-        run balanced_tanh_Nx2048_n32 $MPIRUN -n 8 $PY -m $B.balancing balanced \
-            $STD --t_f 0.5 --inflow tanh --n_domains 32
-        run balanced_tanh_Nx512_n16 $MPIRUN -n 8 $PY -m $B.balancing balanced \
-            --n_domains 16
-        # Dynamic reassignment: tol 1e-8 for higher ranks, t_f 1.5 while the
-        # structure moves, 2 resp. 4 subdomains per process at p = 16
-        run compare_reassign_tanh_Nx2048_n32 $MPIRUN -n $NP $PY -m $B.balancing \
-            compare --strategies reassign \
-            --Nx 2048 --Nmu 64 --tol 1e-8 --repeat 3 --t_f 1.5 --inflow tanh \
-            --n_domains 32 --procs 1 8 16 --every 25 100 --suffix _tf15_tol8
-        run compare_reassign_beam_Nx2048_n64 $MPIRUN -n $NP $PY -m $B.balancing \
-            compare --strategies reassign \
-            --Nx 2048 --Nmu 64 --tol 1e-8 --repeat 3 --t_f 1.5 --inflow beam \
-            --n_domains 64 --procs 1 8 16 --every 25 100 --eps 0.10 \
-            --suffix _tf15_tol8
-        # All three strategies: few large subdomains with high ranks (mfp 5)
-        run compare_all_Nx2048_n8 $MPIRUN -n 8 $PY -m $B.balancing compare \
-            --Nx 2048 --Nmu 128 --n_domains 8 --mfp 5 --every 50 \
-            --procs 1 2 4 8
+        # Dynamic reassignment vs. static: tol 1e-8 for higher ranks, t_f 1.5 while
+        # the structure moves, 2 resp. 4 subdomains per process at p = 16
+        R="--Nx 2048 --Nmu 64 --tol 1e-8 --repeat 3 --t_f 1.5"
+        for e in 25 100; do
+            balance "reassign_tanh_Nx2048_n32_e$e" "8 16" "static reassign" $R \
+                --inflow tanh --n_domains 32 --every $e --suffix "_tf15_tol8_e$e"
+            balance "reassign_beam_Nx2048_n64_e$e" "8 16" "static reassign" $R \
+                --inflow beam --n_domains 64 --every $e --eps 0.10 \
+                --suffix "_tf15_tol8_e$e"
+        done
+        # All strategies: few large subdomains with high ranks (mfp 5)
+        balance all_tanh_Nx2048_n8_mfp5 "2 4 8" "static reassign split shift" \
+            --Nx 2048 --Nmu 128 --tol 1e-7 --t_f 5 --inflow tanh --n_domains 8 \
+            --mfp 5 --every 50
         ;;
 
     presentation)
