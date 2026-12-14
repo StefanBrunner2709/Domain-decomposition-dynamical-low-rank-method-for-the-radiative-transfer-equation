@@ -1,9 +1,9 @@
-"""
-Shared plots for the 1x1d domain decomposition, saved as PNG in plots/.
+""" 
+Shared plots for the 1x1d domain decomposition saved as .png in plots/
 
-Wording in all plot labels: "rank" only means the low rank r of a subdomain.
-An MPI rank is called a "process" (P0, P1, ...), so the two never get mixed up.
-The plots that only one benchmark needs are in that benchmark.
+
+Wording --> "rank" only means the low rank r of the subdomain. 
+            A MPI rank is called a "process" (P0, P1, ...) so there is no mixup
 """
 from pathlib import Path
 
@@ -16,12 +16,9 @@ from matplotlib.ticker import MaxNLocator
 from DLR_rt.paths import output_root
 from DLR_rt.src.d1x1.result import RunResult
 
-# Only the path; the folder is created when the first figure is saved
-PLOTS_DIR = output_root() / "plots"
+PLOTS_DIR = output_root() / "plots"  # created when the first figure is saved
 FLOOR = 1e-17  # errors of exactly 0 are drawn at this value on log scales
-# Fixed colour per phase, so a phase has the same colour in every plot
-PHASES = ["PSI", "add_basis", "drop_basis", "F_b", "exchange"]
-
+PHASES = ["PSI", "add_basis", "drop_basis", "F_b", "exchange"]  # phase i has colour Ci
 
 def save_fig(fig, name: str, dpi: int = 200) -> Path:
     """Save as plots/<name>.png and close the figure."""
@@ -31,18 +28,21 @@ def save_fig(fig, name: str, dpi: int = 200) -> Path:
     plt.close(fig)
     return path
 
-
-### Helpers
-
 def interfaces(res: RunResult) -> list[float]:
     """x positions of the interfaces between neighbouring subdomains."""
     return [0.5 * (a.X[-1] + b.X[0]) for a, b in zip(res.grids, res.grids[1:])]
-
 
 def proc_blocks(res: RunResult) -> list[int]:
     """Subdomain indices where the block of a new process starts (without 0)."""
     return [i for i in range(1, len(res.owner)) if res.owner[i] != res.owner[i - 1]]
 
+def proc_labels(p: int) -> list[str]:
+    return [f"P{q}" for q in range(p)]
+
+
+def int_norm(lo: int, hi: int, cmap="viridis") -> BoundaryNorm:
+    """One colour per integer in [lo, hi]."""
+    return BoundaryNorm(np.arange(lo, hi + 2) - 0.5, plt.get_cmap(cmap).N)
 
 def rank_matrix(res: RunResult, times) -> tuple[np.ndarray, np.ndarray]:
     """Low ranks at the time steps closest to times, shape [n_times, n_domains]."""
@@ -50,28 +50,22 @@ def rank_matrix(res: RunResult, times) -> tuple[np.ndarray, np.ndarray]:
     idx = [int(np.argmin(np.abs(time - t))) for t in times]
     return time[idx], np.array(res.rank_hist)[:, idx].T
 
-
 def owner_matrix(history, t, n_domains: int) -> np.ndarray:
     """
     Owner process of every subdomain at the times t, shape [time][domain].
 
     history: the balancer's history, [(t, bounds)] after every change, starts at t = 0.
     """
-    t_change = np.array([h[0] for h in history])
-    idx = np.searchsorted(t_change, t, side="right") - 1
+    idx = np.searchsorted([h[0] for h in history], t, side="right") - 1
     domains = np.arange(n_domains)
     return np.array([np.searchsorted(history[i][1], domains, side="right") - 1
                      for i in idx])
 
-
 def bounds_steps(history, t_end: float):
     """Times and bounds [time][process boundary] for a step plot of the history."""
     t = [h[0] for h in history] + [t_end]
-    bounds = np.array([h[1] for h in history] + [history[-1][1]])
+    bounds = np.array([b for _, b in history] + [history[-1][1]])
     return t, bounds
-
-
-### Plots into a given axis
 
 def plot_solution(ax, res: RunResult, f=None, title: str | None = None):
     """f over (x, mu) with dashed lines at the interfaces, default f at t_f."""
@@ -86,27 +80,30 @@ def plot_solution(ax, res: RunResult, f=None, title: str | None = None):
     ax.figure.colorbar(im, ax=ax)
     return im
 
+def plot_time_map(ax, t_edges, M, cmap, norm):
+    """M [time][subdomain] as cells over (t, subdomain), t_edges has one more entry."""
+    d_edges = np.arange(M.shape[1] + 1) - 0.5
+    im = ax.pcolormesh(t_edges, d_edges, M.T, cmap=cmap, norm=norm, shading="flat")
+    ax.set(xlabel="$t$", ylabel="subdomain")
+    ax.yaxis.set_major_locator(MaxNLocator(integer=True))
+    return im
 
 def plot_rank_history(ax, res: RunResult, max_legend: int = 8):
     """Low rank of every subdomain over time, like plot (a) in Stefan's paper, Fig. 6."""
     n = res.n_domains
-    if n <= max_legend:
-        colors = [f"C{i}" for i in range(n)]
-    else:
-        # Too many subdomains for a legend, colour by position instead
-        cmap, norm = plt.cm.viridis, Normalize(0, n - 1)
-        colors = cmap(norm(np.arange(n)))
-
+    legend = n <= max_legend
+    # Too many subdomains for a legend: colour by position instead
+    norm = Normalize(0, n - 1)
+    colors = [f"C{i}" for i in range(n)] if legend else plt.cm.viridis(norm(range(n)))
     for i, (hist, c) in enumerate(zip(res.rank_hist, colors)):
         ax.step(res.time, hist, where="post", color=c, lw=1.2, label=f"domain {i}")
     ax.set(xlabel="$t$", ylabel="low rank $r(t)$", xlim=(res.time[0], res.time[-1]),
            title="Low rank $r$ per subdomain")
     ax.yaxis.set_major_locator(MaxNLocator(integer=True))
-    if n <= max_legend:
+    if legend:
         ax.legend(fontsize=8)
     else:
-        ax.figure.colorbar(ScalarMappable(norm, cmap), ax=ax, label="subdomain")
-
+        ax.figure.colorbar(ScalarMappable(norm, "viridis"), ax=ax, label="subdomain")
 
 def plot_rank_snapshots(ax, res: RunResult, times, annotate: bool | None = None):
     """
@@ -117,9 +114,8 @@ def plot_rank_snapshots(ax, res: RunResult, times, annotate: bool | None = None)
     """
     t_snap, R = rank_matrix(res, times)
     n_t, n = R.shape
-    # One colour per integer rank
-    norm = BoundaryNorm(np.arange(R.min(), R.max() + 2) - 0.5, plt.cm.viridis.N)
-    im = ax.imshow(R, origin="lower", aspect="auto", cmap="viridis", norm=norm)
+    im = ax.imshow(R, origin="lower", aspect="auto", cmap="viridis",
+                   norm=int_norm(R.min(), R.max()))
     if annotate is None:
         annotate = n <= 24 and n_t <= 16
     if annotate:
@@ -136,28 +132,27 @@ def plot_rank_snapshots(ax, res: RunResult, times, annotate: bool | None = None)
         starts, stops = [0] + blocks, blocks + [n]
         top = ax.secondary_xaxis("top")
         top.set_xticks([(a + b - 1) / 2 for a, b in zip(starts, stops)],
-                       [f"P{p}" for p in range(len(starts))])
+                       proc_labels(len(starts)))
         top.tick_params(length=0)
     ax.set_xticks(range(n))
     ax.set_yticks(range(n_t), [f"{t:.2f}" for t in t_snap])
     ax.set(xlabel="subdomain", ylabel="$t$")
-    cbar = ax.figure.colorbar(im, ax=ax, label="low rank $r$")
-    cbar.set_ticks(np.arange(R.min(), R.max() + 1))
+    ax.figure.colorbar(im, ax=ax, label="low rank $r$",
+                       ticks=range(R.min(), R.max() + 1))
 
 
 def plot_timings_per_proc(ax, res: RunResult):
     """Measured time per phase, stacked per process."""
     per_proc = res.timings_per_proc()
     x = np.arange(len(per_proc))
-    bottom = np.zeros(len(per_proc))
-    for phase in PHASES:
+    bottom = np.zeros(len(x))
+    for i, phase in enumerate(PHASES):
         values = np.array([tim.get(phase, 0.0) for tim in per_proc])
-        if not values.any():
-            continue
-        ax.bar(x, values, bottom=bottom, width=0.6, label=phase,
-               color=f"C{PHASES.index(phase)}", edgecolor="w", linewidth=1)
-        bottom += values
-    ax.set_xticks(x, [f"P{p}" for p in x])
+        if values.any():
+            ax.bar(x, values, bottom=bottom, width=0.6, label=phase, color=f"C{i}",
+                   edgecolor="w", linewidth=1)
+            bottom += values
+    ax.set_xticks(x, proc_labels(len(x)))
     ax.set(xlabel="process", ylabel="time (s)", title="Measured time per process")
     ax.legend(fontsize=8)
 
@@ -172,9 +167,6 @@ def plot_error_over_time(ax, t, curves: dict, floor: float = FLOOR):
     ax.set(xlabel="$t$", ylabel=r"relative $L^2$ error")
     ax.legend(fontsize=8)
 
-
-### Whole figures
-
 def plot_reassignment(res: RunResult, max_points: int = 400):
     """
     Reassignment of the subdomains to the processes by the ReassignBalancer.
@@ -185,60 +177,43 @@ def plot_reassignment(res: RunResult, max_points: int = 400):
     (c) Imbalance max / mean of the summed r per process, static start split vs.
         the dynamic split (from the ranks r, not measured time).
     """
-    bal = res.balance
-    history = [(float(t), list(b)) for t, b in bal["history"]]
+    bal, history = res.balance, res.balance["history"]
     p, n = len(history[0][1]) - 1, res.n_domains
-    time = np.array(res.time)
+    time = np.asarray(res.time)
     every = max(1, len(time) // max_points)
-    t = time[::every]
+    t, t_edges = time[::every], np.append(time[::every], time[-1])
     R = np.array(res.rank_hist)[:, ::every].T  # [time][domain]
     O = owner_matrix(history, t, n)
-    O_static = owner_matrix(history[:1], t, n)
     t_steps, bounds = bounds_steps(history, time[-1])
-    t_change = [h[0] for h in history[1:]]
 
-    fig, axes = plt.subplots(1, 3, figsize=(18, 5))
-    # Edges for pcolormesh: time between the samples, subdomains at k - 0.5
-    t_edges = np.append(t, time[-1])
-    d_edges = np.arange(n + 1) - 0.5
+    fig, (ax_o, ax_r, ax_l) = plt.subplots(1, 3, figsize=(18, 5))
 
-    # (a) Owner map, qualitative colours, neighbouring processes clearly different
+    # (a) Owner map, qualitative colours so neighbouring processes clearly differ
     cmap = plt.get_cmap("tab20" if p > 10 else "tab10", p)
-    im = axes[0].pcolormesh(t_edges, d_edges, O.T, cmap=cmap, shading="flat",
-                            norm=BoundaryNorm(np.arange(p + 1) - 0.5, p))
-    cbar = fig.colorbar(im, ax=axes[0], label="process")
-    cbar.set_ticks(range(p), labels=[f"P{k}" for k in range(p)])
-    for tc in t_change:  # times where the split changed
-        axes[0].axvline(tc, color="k", lw=0.6, ls=":", alpha=0.6)
-    axes[0].set(xlabel="$t$", ylabel="subdomain",
-                title=f"(a) Owner of each subdomain "
-                      f"({bal['n_changes']} changes, {bal['n_moved']} moves)")
+    im = plot_time_map(ax_o, t_edges, O, cmap, int_norm(0, p - 1, cmap))
+    fig.colorbar(im, ax=ax_o, label="process").set_ticks(range(p), labels=proc_labels(p))
+    for tc in t_steps[1:-1]:  # times where the split changed
+        ax_o.axvline(tc, color="k", lw=0.6, ls=":", alpha=0.6)
+    ax_o.set_title(f"(a) Owner of each subdomain "
+                   f"({bal['n_changes']} changes, {bal['n_moved']} moves)")
 
-    # (b) Low rank r with the process boundaries
-    r_bounds = np.arange(R.min(), R.max() + 2) - 0.5
-    im = axes[1].pcolormesh(t_edges, d_edges, R.T, cmap="viridis", shading="flat",
-                            norm=BoundaryNorm(r_bounds, plt.cm.viridis.N))
-    fig.colorbar(im, ax=axes[1], label="low rank $r$")
-    for k in range(1, p):
-        axes[1].step(t_steps, bounds[:, k] - 0.5, where="post", color="w", lw=1.5)
-    axes[1].set(xlabel="$t$", ylabel="subdomain",
-                title="(b) Low rank $r$ and process boundaries (white)")
-    for ax in axes[:2]:
-        ax.yaxis.set_major_locator(MaxNLocator(integer=True))
+    # (b) Low rank r with the inner process boundaries
+    im = plot_time_map(ax_r, t_edges, R, "viridis", int_norm(R.min(), R.max()))
+    fig.colorbar(im, ax=ax_r, label="low rank $r$", ticks=range(R.min(), R.max() + 1))
+    ax_r.step(t_steps, bounds[:, 1:-1] - 0.5, where="post", color="w", lw=1.5)
+    ax_r.set_title("(b) Low rank $r$ and process boundaries (white)")
 
-    # (c) Imbalance of the summed r per process, static vs. dynamic
+    # (c) Imbalance of the summed r per process
     # Dynamic first, the static dashed line on top stays visible where they agree
-    for i, (owner, label, style) in enumerate(
-            [(O, f"dynamic, every {bal['every']} steps", "-"),
-             (O_static, "static (start split)", "--")]):
-        load = np.array([[R[k, owner[k] == q].sum() for q in range(p)]
-                         for k in range(len(t))])
-        axes[2].plot(t, load.max(axis=1) / load.mean(axis=1), f"C{1 - i}", ls=style,
-                     lw=2, label=label)
-    axes[2].axhline(1.0, color="k", ls=":", lw=1)
-    axes[2].set(xlabel="$t$", ylabel="max / mean of the summed $r$ per process",
-                ylim=(0.95, None), title="(c) Load imbalance over time")
-    axes[2].legend(fontsize=9)
+    for owner, label, fmt in [(O, f"dynamic, every {bal['every']} steps", "C1-"),
+                              (owner_matrix(history[:1], t, n), "static (start split)",
+                               "C0--")]:
+        load = np.stack([np.where(owner == q, R, 0).sum(axis=1) for q in range(p)], 1)
+        ax_l.plot(t, load.max(axis=1) / load.mean(axis=1), fmt, lw=2, label=label)
+    ax_l.axhline(1.0, color="k", ls=":", lw=1)
+    ax_l.set(xlabel="$t$", ylabel="max / mean of the summed $r$ per process",
+             ylim=(0.95, None), title="(c) Load imbalance over time")
+    ax_l.legend(fontsize=9)
 
     fig.suptitle(f"Dynamic load balancing: {n} subdomains on {p} processes, "
                  f"Nx = {sum(g.Nx for g in res.grids)}, measured weights")
