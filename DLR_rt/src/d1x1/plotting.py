@@ -169,7 +169,7 @@ def plot_error_over_time(ax, t, curves: dict, floor: float = FLOOR):
 
 def plot_reassignment(res: RunResult, max_points: int = 400):
     """
-    Reassignment of the subdomains to the processes by the ReassignBalancer.
+    Reassignment of the subdomains to the processes by the reassign Balancer.
 
     (a) Owner of every subdomain over time, one colour per process.
     (b) Low rank r of every subdomain over time, with the process boundaries on

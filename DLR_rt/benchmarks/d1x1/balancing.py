@@ -32,7 +32,6 @@ Clean timings: run alone, mpirun --bind-to core --map-by core ... --repeat 3
 from DLR_rt.benchmarks.d1x1 import common as C  # first, sets the BLAS threads
 
 import argparse  # noqa: E402
-import math  # noqa: E402
 
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
@@ -41,10 +40,8 @@ from DLR_rt.src.d1x1 import plotting as P  # noqa: E402
 from DLR_rt.src.d1x1.balancing import STRATEGIES  # noqa: E402
 from DLR_rt.src.d1x1.balancing.partition import (  # noqa: E402
     balanced_bounds,
-    balanced_bounds_brute,
     even_bounds,
     imbalance,
-    measured_weights,
 )
 from DLR_rt.src.d1x1.inflow import INFLOWS  # noqa: E402
 
@@ -91,7 +88,8 @@ def balanced(args, world) -> list[dict]:
     """
     n_domains = args.n_domains or 2 * max(args.procs)
     ref = C.run_mpi(1, args.Nx, n_domains, **case(args))
-    weights = measured_weights(ref.timings) if ref is not None else None
+    # Busy time of every subdomain without the exchange
+    weights = [sum(tim.values()) for tim in ref.timings] if ref is not None else None
     weights = world.bcast(weights, root=0)  # same weights, so same bounds everywhere
 
     records = []
@@ -117,10 +115,6 @@ def balanced(args, world) -> list[dict]:
             rec.update(split=split, bounds=bounds,
                        predicted_imbalance=imbalance(weights, bounds),
                        identical=C.identical(res, ref))
-            if split == "balanced" and math.comb(n_domains - 1, p - 1) <= 200_000:
-                # The bisection has to reach the optimum of the brute force
-                brute = imbalance(weights, balanced_bounds_brute(weights, p))
-                rec["optimal"] = bool(np.isclose(rec["predicted_imbalance"], brute))
             records.append(rec)
             if p == max(args.procs):
                 C.plot_details(res, f"bench_balanced_{split}_{tag(args)}_p{p}")

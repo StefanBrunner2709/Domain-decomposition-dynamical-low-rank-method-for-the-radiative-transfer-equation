@@ -1,38 +1,39 @@
 r"""
-Strategy 3: move the interfaces between neighbouring ranks by whole grid rows.
+Strategy 3: move the interfaces between neighbouring processes by whole grid rows.
 
-Every rank keeps its subdomains (best: one per rank, the cheapest layout, because
+Every process keeps its subdomains (best: one per process, the cheapest layout, because
 every subdomain has a fixed cost of ~0.9 ms per step). To balance, the donor cuts a
 slice of rows off its edge subdomain (geometry.split_domain) and sends it to the
 neighbour, which glues it to its own edge subdomain (merge_domains):
 
-    rank k:   [ ...... | s rows ]      rank k+1:  [ ........ ]
+    proc k:   [ ...... | s rows ]      proc k+1:  [ ........ ]
                          \_______________________^
-    rank k:   [ ...... ]               rank k+1:  [ s rows ........ ]
+    proc k:   [ ...... ]               proc k+1:  [ s rows ........ ]
 
 The number of subdomains, the owners, rngs and timers stay the same, only the
 geometry changes. How many rows: plan_shifts, from the measured busy times and the
 calibrated cost model (cost of one row). Not bit-identical to serial.
-
-    bal = ShiftBalancer(comm, bounds, every=50, drop_tol=1e-7)
-    local = integrate(subs, t_f, dt, comm=comm, balancer=bal)
 """
+from collections import namedtuple
+
 import numpy as np
 
-from DLR_rt.src.d1x1.balancing.base import BaseBalancer
-from DLR_rt.src.d1x1.balancing.costmodel import CostModel, calibrate
+from DLR_rt.src.d1x1.balancing.base import Balancer
+from DLR_rt.src.d1x1.balancing.costmodel import CostModel
 from DLR_rt.src.d1x1.balancing.geometry import merge_domains, split_domain
 
+Edge = namedtuple("Edge", "Nx r w")  # edge subdomain of a process, w = busy s/step
 
-def plan_shifts(load, edge, cost, Nmu: int, eps: float = 0.05, damping: float = 0.3,
-                max_frac: float = 0.5, min_size: int = 16) -> list[int]:
+
+def plan_shifts(load, n, first, last, cost: CostModel, eps: float = 0.05,
+                damping: float = 0.3, max_frac: float = 0.5,
+                min_size: int = 16) -> list[int]:
     """
-    Rows to move across every interface k (between rank k and k + 1), + = to the right.
+    Rows to move across every interface k (between process k and k + 1), + = right.
 
-    load: busy seconds per step of every rank. edge[k]: dict of rank k with
-    n (subdomains), Nx_first/r_first/w_first and Nx_last/r_last/w_last of its first
-    and last subdomain (w = busy seconds per step). cost: costmodel.CostModel (its
-    plain fallback works too, only ratios are used).
+    load: busy seconds per step of every process, n: its number of subdomains,
+    first / last: its first and last subdomain as Edge. cost: CostModel (its plain
+    fallback works too, only ratios are used).
 
     The work that has to cross interface k for equal loads is the prefix excess
     T_k = sum_{i <= k} (load_i - mean), exact for a chain. It is converted to rows
@@ -47,28 +48,22 @@ def plan_shifts(load, edge, cost, Nmu: int, eps: float = 0.05, damping: float = 
     below (1 + eps) * mean.
     """
     load = np.asarray(load, dtype=float)
-    p = len(load)
-    rows = [0] * (p - 1)
+    rows = [0] * (len(load) - 1)
     if load.max() <= (1 + eps) * load.mean():
         return rows
-    T = np.cumsum(load - load.mean())[:-1]
-    for k, Tk in enumerate(T):
-        donor, side, recv, rside = (k, "last", k + 1, "first") if Tk > 0 else \
-                                   (k + 1, "first", k, "last")
-        e = edge[donor]
-        Nx, r, w = e[f"Nx_{side}"], e[f"r_{side}"], e[f"w_{side}"]
-        per_row = w * cost.row_share(Nx, r)
+    for k, Tk in enumerate(np.cumsum(load - load.mean())[:-1]):
+        donor, recv = (last[k], first[k + 1]) if Tk > 0 else (first[k + 1], last[k])
+        per_row = donor.w * cost.row_share(donor.Nx, donor.r)
         s = int(damping * abs(Tk) / per_row) if per_row > 0 else 0
-        s = min(s, int(max_frac * Nx), Nx - max(min_size, r))
-        if s < max(r, 2) or r + edge[recv][f"r_{rside}"] > Nmu:
+        s = min(s, int(max_frac * donor.Nx), donor.Nx - max(min_size, donor.r))
+        if s < max(donor.r, 2) or donor.r + recv.r > cost.Nmu:
             s = 0
         rows[k] = s if Tk > 0 else -s
     # a single subdomain that gives on both sides has to keep min_size rows
-    for k in range(1, p - 1):
-        e = edge[k]
+    for k in range(1, len(load) - 1):
         give_l, give_r = max(0, -rows[k - 1]), max(0, rows[k])
-        if e["n"] == 1 and give_l and give_r and \
-                e["Nx_first"] - give_l - give_r < max(min_size, e["r_first"]):
+        if n[k] == 1 and give_l and give_r and \
+                first[k].Nx - give_l - give_r < max(min_size, first[k].r):
             rows[k] = 0  # keep the left one, the next round does the rest
     return rows
 
@@ -101,20 +96,13 @@ def apply_shifts(comm, subs, rows: list[int], drop_tol: float | None):
     return subs
 
 
-class ShiftBalancer(BaseBalancer):
+class ShiftBalancer(Balancer):
     """
-    Parameters (plus every of BaseBalancer)
-    ----------
-    eps : float
-        Tolerated imbalance, nothing moves below (1 + eps) * mean load.
-    damping : float
-        Fraction of the computed transfer that is moved per round.
-    max_frac : float
-        At most this fraction of an edge subdomain moves per round.
-    min_size : int
-        Grid points a donor keeps at least (and at least its rank).
-    drop_tol : float or None
-        Truncation of the slices and the glued subdomains, None = exact.
+    eps      : tolerated imbalance, nothing moves below (1 + eps) * mean load
+    damping  : fraction of the computed transfer that is moved per round
+    max_frac : at most this fraction of an edge subdomain moves per round
+    min_size : grid points a donor keeps at least (and at least its rank)
+    drop_tol : truncation of the slices and the glued subdomains, None = exact
     """
     name = "shift"
 
@@ -125,30 +113,25 @@ class ShiftBalancer(BaseBalancer):
         assert eps >= 0 and 0 < damping <= 1 and 0 < max_frac < 1
         self.damping, self.max_frac = damping, max_frac
         self.min_size, self.drop_tol = min_size, drop_tol
-        self.cost: CostModel | None = None
-        self.shifts = []  # (t, interface k, rows; + = from rank k to k + 1)
+        self.cost = CostModel()
+        self.shifts = []  # (t, interface k, rows; + = from process k to k + 1)
 
     def rebalance(self, t, subs, w):
-        Nmu = subs[0].grid.Nmu
-        self.cost = self.cost or CostModel(Nmu)
-        calibrate(self.comm, self.cost, subs, w, self.n_steps)
-        first, last = subs[0], subs[-1]
-        edge = dict(n=len(subs), Nx_first=first.Nx, r_first=first.r,
-                    w_first=float(w[0]), Nx_last=last.Nx, r_last=last.r,
-                    w_last=float(w[-1]))
-        allr = self.comm.allgather((float(w.sum()), edge))
-        rows = plan_shifts([ld for ld, _ in allr], [e for _, e in allr], self.cost, Nmu,
-                           self.eps, self.damping, self.max_frac, self.min_size)
+        self.cost.calibrate(self.comm, subs, w, self.every)
+        a, b = subs[0], subs[-1]
+        load, n, first, last = zip(*self.comm.allgather(
+            (float(w.sum()), len(subs), Edge(a.Nx, a.r, float(w[0])),
+             Edge(b.Nx, b.r, float(w[-1])))))
+        rows = plan_shifts(load, n, first, last, self.cost, self.eps, self.damping,
+                           self.max_frac, self.min_size)
         if any(rows):
             subs = apply_shifts(self.comm, subs, rows, self.drop_tol)
             self.shifts += [(t, k, int(s)) for k, s in enumerate(rows) if s]
         return subs, 0  # no subdomain changes its owner
 
     def extra(self):
-        coef = None if self.cost is None or self.cost.coef is None \
-            else [float(c) for c in self.cost.coef]
         return dict(damping=self.damping, max_frac=self.max_frac,
                     min_size=self.min_size, drop_tol=self.drop_tol,
                     n_shifts=len(self.shifts),
-                    rows_moved=int(sum(abs(s[2]) for s in self.shifts)),
-                    shifts=self.shifts, cost_coef=coef)
+                    rows_moved=sum(abs(s) for _, _, s in self.shifts),
+                    shifts=self.shifts, cost_coef=self.cost.coef_list())

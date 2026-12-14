@@ -1,53 +1,32 @@
 """
 Strategy 2: split expensive subdomains, then reassign.
 
-Every `every` steps, collectively on all ranks:
+Every `every` steps, collectively on all processes:
   1) gather the measured weight, Nx and rank of every subdomain, refit the cost model
   2) plan_splits: while the best contiguous split has a block above (1 + eps) mean,
      split the heaviest subdomain of that block in the middle (decided identically
-     on every rank from the gathered arrays, no extra communication)
+     on every process from the gathered arrays, no extra communication)
   3) the owner splits (geometry.split_sub), no data moves
-  4) reassign with the estimated weights of the children, as ReassignBalancer
+  4) reassign with the estimated weights of the children, as the Balancer
 
 The weight of a child is the parent's measured weight scaled with the cost model
 (CostModel.scale); from the next rebalance on it is measured itself.
 Not bit-identical to serial: a split changes the decomposition, and with drop_tol
 the children are truncated.
-
-    bal = SplitBalancer(comm, bounds, every=50, eps=0.1, drop_tol=1e-7)
 """
 import numpy as np
 
-from DLR_rt.src.d1x1.balancing.base import BaseBalancer
-from DLR_rt.src.d1x1.balancing.costmodel import CostModel, calibrate
+from DLR_rt.src.d1x1.balancing.base import Balancer
+from DLR_rt.src.d1x1.balancing.costmodel import CostModel
 from DLR_rt.src.d1x1.balancing.geometry import split_sub
-from DLR_rt.src.d1x1.balancing.partition import (
-    balanced_bounds,
-    block_costs,
-    bounds_after_splits,
-    max_block,
-)
-from DLR_rt.src.d1x1.balancing.reassign import reassign
-
-
-def can_split(Nx: int, r: int, min_size: int) -> bool:
-    """Both halves of a split at Nx // 2 have >= min_size, >= 2 and >= r points."""
-    return Nx // 2 >= max(min_size, r, 2)
-
-
-def split_weights(w, Nx, r, todo, cost: CostModel) -> np.ndarray:
-    """Global weights after splitting the subdomains todo in the middle."""
-    todo, out = set(todo), []
-    for g, (wi, n, ri) in enumerate(zip(w, Nx, r)):
-        out += ([cost.scale(wi, n, ri, m, ri) for m in (n // 2, n - n // 2)]
-                if g in todo else [float(wi)])
-    return np.array(out)
+from DLR_rt.src.d1x1.balancing.partition import balanced_bounds, block_costs, max_block
 
 
 def plan_splits(w, Nx, r, p: int, eps: float, min_size: int, max_new: int,
-                cost: CostModel) -> list[int]:
+                cost: CostModel) -> tuple[list[int], np.ndarray]:
     """
-    Global indices of the subdomains to split (in the middle) this round, sorted.
+    Global indices of the subdomains to split (in the middle) this round, sorted,
+    and the weights after these splits.
 
     Greedy: as long as the best contiguous split (balanced_bounds) has a largest
     block above (1 + eps) mean, split the heaviest splittable subdomain of that
@@ -57,15 +36,16 @@ def plan_splits(w, Nx, r, p: int, eps: float, min_size: int, max_new: int,
     the shortest prefix with the smallest bottleneck is kept, and only if it lowers
     the bottleneck by more than the fraction eps.
     """
-    w, Nx, r = list(map(float, w)), list(map(int, Nx)), list(map(int, r))
+    w0, Nx, r = list(map(float, w)), list(map(int, Nx)), list(map(int, r))
+    w = list(w0)
     orig = list(range(len(w)))  # original index, -1 for a child of this round
     bounds = balanced_bounds(w, p)
     start = best = max_block(w, bounds)
-    todo, n_keep = [], 0
+    todo, n_keep, w_keep = [], 0, w0  # splits and weights of the best prefix
     while len(todo) < max_new and max_block(w, bounds) > (1 + eps) * sum(w) / p:
         k = int(np.argmax(block_costs(w, bounds)))
         cand = [i for i in range(bounds[k], bounds[k + 1])
-                if orig[i] >= 0 and can_split(Nx[i], r[i], min_size)]
+                if orig[i] >= 0 and Nx[i] // 2 >= max(min_size, r[i], 2)]
         if not cand:
             break
         i = max(cand, key=lambda i: w[i])
@@ -75,25 +55,19 @@ def plan_splits(w, Nx, r, p: int, eps: float, min_size: int, max_new: int,
         Nx[i:i + 1], r[i:i + 1], orig[i:i + 1] = [m, Nx[i] - m], [r[i]] * 2, [-1, -1]
         bounds = balanced_bounds(w, p)
         if max_block(w, bounds) < best:
-            best, n_keep = max_block(w, bounds), len(todo)
+            best, n_keep, w_keep = max_block(w, bounds), len(todo), list(w)
     if best > (1 - eps) * start:
-        return []
-    return sorted(todo[:n_keep])
+        return [], np.array(w0)
+    return sorted(todo[:n_keep]), np.array(w_keep)
 
 
-class SplitBalancer(BaseBalancer):
+class SplitBalancer(Balancer):
     """
-    Parameters (plus every of BaseBalancer)
-    ----------
-    eps : float
-        Tolerated imbalance: split while the best split has a block above
-        (1 + eps) mean, and only if the splits lower it by more than eps.
-    drop_tol : float or None
-        Truncation of the children (drop_basis), None = exact.
-    min_size : int
-        A subdomain is only split if both halves have >= min_size grid points.
-    max_domains : int
-        Upper bound for the total number of subdomains.
+    eps      : tolerated imbalance: split while the best split has a block above
+               (1 + eps) mean, and only if the splits lower it by more than eps
+    drop_tol : truncation of the children (drop_basis), None = exact
+    min_size : a subdomain is only split if both halves have >= min_size points
+    max_domains : upper bound for the total number of subdomains
     """
     name = "split"
 
@@ -102,35 +76,26 @@ class SplitBalancer(BaseBalancer):
         super().__init__(comm, bounds, eps=eps, **kw)
         assert eps > 0, "eps must be positive"
         self.drop_tol, self.min_size, self.max_domains = drop_tol, min_size, max_domains
-        self.cost: CostModel | None = None
+        self.cost = CostModel()
         self.splits = []  # (t, global index before the split, Nx, r)
 
     def rebalance(self, t, subs, w):
-        self.cost = self.cost or CostModel(subs[0].grid.Nmu)
-        calibrate(self.comm, self.cost, subs, w, self.n_steps)
-        w_all, Nx, r = self.gather(subs, w)
-
-        todo = plan_splits(w_all, Nx, r, self.p, self.eps, self.min_size,
-                           max_new=min(self.p, self.max_domains - len(w_all)),
-                           cost=self.cost)
+        self.cost.calibrate(self.comm, subs, w, self.every)
+        w, Nx, r = self.gather(subs, w)
+        todo, w = plan_splits(w, Nx, r, self.p, self.eps, self.min_size,
+                              max_new=min(self.p, self.max_domains - len(w)),
+                              cost=self.cost)
         lo, hi = self.bounds[self.rank], self.bounds[self.rank + 1]
         for g in reversed(todo):  # right to left: the local indices stay valid
             if lo <= g < hi:
                 subs[g - lo:g - lo + 1] = split_sub(subs[g - lo], Nx[g] // 2,
                                                     self.drop_tol)
         self.splits += [(t, int(g), int(Nx[g]), int(r[g])) for g in todo]
-
-        # same on every rank, no second allgather. Right after a split any gain
-        # counts (the split was planned for exactly this repartition)
-        w_all = split_weights(w_all, Nx, r, todo, self.cost)
-        self.bounds = bounds_after_splits(self.bounds, todo)
-        subs, self.bounds, moved = reassign(self.comm, self.bounds, w_all, subs,
-                                            1e-9 if todo else self.eps)
-        return subs, moved
+        self.bounds = [b + sum(g < b for g in todo) for b in self.bounds]
+        # Right after a split any gain counts (it was planned for this repartition)
+        return self.reassign(subs, w, 1e-9 if todo else self.eps)
 
     def extra(self):
-        coef = None if self.cost is None or self.cost.coef is None \
-            else [float(c) for c in self.cost.coef]
         return dict(drop_tol=self.drop_tol, min_size=self.min_size,
                     max_domains=self.max_domains, n_splits=len(self.splits),
-                    splits=self.splits, cost_coef=coef)
+                    splits=self.splits, cost_coef=self.cost.coef_list())

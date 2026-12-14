@@ -27,10 +27,23 @@ def cost_features(Nx: int, Nmu: int, r_hist) -> np.ndarray:
 class CostModel:
     """Calibrated cost model, the plain model until there are enough samples."""
 
-    def __init__(self, Nmu: int, max_samples: int = 2000, min_samples: int = 6):
+    def __init__(self, Nmu: int | None = None, max_samples: int = 2000,
+                 min_samples: int = 6):
         self.Nmu, self.max_samples, self.min_samples = Nmu, max_samples, min_samples
         self.X, self.y = [], []
         self.coef = None  # (a, l, b, c), None = plain model
+
+    def calibrate(self, comm, subs, w, n_steps: int):
+        """
+        Add the samples of the last window (busy seconds per step w of the local
+        subdomains, their Nx and rank history) of all processes and refit. One
+        allgather, every process gets the same samples and the same fit.
+        """
+        self.Nmu = subs[0].grid.Nmu
+        feats = [cost_features(s.Nx, self.Nmu, s.rank_hist[-n_steps:]) for s in subs]
+        for f, y in comm.allgather((feats, [float(x) for x in w])):
+            self.add(f, y)
+        self.fit()
 
     def add(self, features, t_step):
         """Samples: rows of cost_features and the measured seconds per step."""
@@ -65,14 +78,6 @@ class CostModel:
         _, lin, b, _ = self.coef
         return float((lin + b * r**2) / self(Nx, r))
 
-
-def calibrate(comm, cost: CostModel, subs, w, n_steps: int):
-    """
-    Add the samples of the last window (busy seconds per step w of the local
-    subdomains, their Nx and rank history) of all ranks and refit. One allgather,
-    every rank gets the same samples and the same fit.
-    """
-    feats = [cost_features(s.Nx, cost.Nmu, s.rank_hist[-n_steps:]) for s in subs]
-    for f, y in comm.allgather((feats, [float(x) for x in w])):
-        cost.add(f, y)
-    cost.fit()
+    def coef_list(self) -> list[float] | None:
+        """The fitted coefficients for the JSON summary, None = plain model."""
+        return None if self.coef is None else [float(c) for c in self.coef]
