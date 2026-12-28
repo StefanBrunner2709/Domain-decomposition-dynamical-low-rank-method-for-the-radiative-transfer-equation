@@ -4,7 +4,7 @@ Contains classes and functions to set up low rank structure.
 
 import numpy as np
 
-from DLR_rt.src.util import computeD_upwind_1x1d
+from DLR_rt.legacy.util import computeD_upwind_1x1d
 
 
 class LR:

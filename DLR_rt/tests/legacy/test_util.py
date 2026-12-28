@@ -1,6 +1,6 @@
 # util.computeD_upwind 1x1d
-from DLR_rt.src.util import _upwind_matrices_1x1d, computeD_upwind_1x1d
-from DLR_rt.src.grid import Grid_1x1d
+from DLR_rt.legacy.util import _upwind_matrices_1x1d, computeD_upwind_1x1d
+from DLR_rt.legacy.grid import Grid_1x1d
 import numpy as np
 
 def test_upwind_matrices_dense():

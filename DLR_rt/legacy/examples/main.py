@@ -9,12 +9,12 @@ Possible examples: lattice, hohlraum, pointsource
 
 import sys
 
-from DLR_rt.examples.publication.dlr_2x1d_dd_hohlraum_splitting import run_dd_hohlraum
-from DLR_rt.examples.publication.dlr_2x1d_dd_lattice_splitting import run_dd_lattice
-from DLR_rt.examples.publication.dlr_2x1d_dd_linesource_splitting import (
+from DLR_rt.legacy.examples.publication.dlr_2x1d_dd_hohlraum_splitting import run_dd_hohlraum
+from DLR_rt.legacy.examples.publication.dlr_2x1d_dd_lattice_splitting import run_dd_lattice
+from DLR_rt.legacy.examples.publication.dlr_2x1d_dd_linesource_splitting import (
     run_dd_linesource,
 )
-from DLR_rt.examples.publication.dlr_2x1d_periodic_spacedepcoeff import run_1d
+from DLR_rt.legacy.examples.publication.dlr_2x1d_periodic_spacedepcoeff import run_1d
 
 VALID = {
     "lattice",

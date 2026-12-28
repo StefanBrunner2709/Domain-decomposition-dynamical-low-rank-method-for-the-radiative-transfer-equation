@@ -4,8 +4,8 @@ Contains functions to set initial condition.
 
 import numpy as np
 
-from DLR_rt.src.grid import Grid_1x1d, Grid_2x1d
-from DLR_rt.src.lr import LR
+from DLR_rt.legacy.grid import Grid_1x1d, Grid_2x1d
+from DLR_rt.legacy.lr import LR
 
 
 def setInitialCondition_1x1d_full(grid: Grid_1x1d, sigma: float = 1.0) -> np.ndarray:

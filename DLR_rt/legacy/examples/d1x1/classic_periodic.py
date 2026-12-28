@@ -2,9 +2,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 from tqdm import tqdm
 
-from DLR_rt.src.grid import Grid_1x1d
-from DLR_rt.src.initial_condition import setInitialCondition_1x1d_full
-from DLR_rt.src.integrators import RK4
+from DLR_rt.legacy.grid import Grid_1x1d
+from DLR_rt.legacy.initial_condition import setInitialCondition_1x1d_full
+from DLR_rt.legacy.integrators import RK4
 
 ### Implementation of solver
 

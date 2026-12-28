@@ -92,13 +92,13 @@ def test_decomposition_close_to_one_domain(n):
 
 def test_original_solver():
     """
-    One subdomain is the original solver (examples/d1x1/dlr_inflow): the same ranks,
-    f to round-off (numba kernels, other summation order).
+    One subdomain is the original solver (legacy/examples/d1x1/dlr_inflow): the
+    same ranks, f to round-off (numba kernels, other summation order).
     """
-    from DLR_rt.examples.d1x1 import dlr_inflow
+    from DLR_rt.legacy.examples.d1x1 import dlr_inflow
     from DLR_rt.src.d1x1.domains import setup
-    from DLR_rt.src.grid import Grid_1x1d
-    from DLR_rt.src.lr import LR as OriginalLR
+    from DLR_rt.legacy.grid import Grid_1x1d
+    from DLR_rt.legacy.lr import LR as OriginalLR
 
     s = setup(NX, NMU, R0, 1)[0]  # the same initial condition and rng as run(1)
     lr, _, ranks, _, _ = dlr_inflow.integrate(

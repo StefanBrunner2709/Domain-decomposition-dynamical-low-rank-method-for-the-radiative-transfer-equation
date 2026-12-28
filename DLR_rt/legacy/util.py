@@ -14,7 +14,7 @@ from matplotlib.ticker import FuncFormatter
 from scipy import sparse
 from scipy.sparse import diags
 
-from DLR_rt.src.grid import Grid_2x1d
+from DLR_rt.legacy.grid import Grid_2x1d
 
 
 def compute_mass(lr, grid):

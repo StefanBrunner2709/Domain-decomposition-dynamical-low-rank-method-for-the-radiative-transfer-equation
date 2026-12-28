@@ -6,7 +6,7 @@ import numpy as np
 from scipy.optimize import root
 from scipy.sparse.linalg import LinearOperator, gmres
 
-from DLR_rt.src.lr import (
+from DLR_rt.legacy.lr import (
     Kstep,
     Kstep1,
     Kstep2,

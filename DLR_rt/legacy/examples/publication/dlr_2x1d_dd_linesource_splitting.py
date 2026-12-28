@@ -1,13 +1,13 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
-from DLR_rt.src.grid import Grid_2x1d
-from DLR_rt.src.initial_condition import (
+from DLR_rt.legacy.grid import Grid_2x1d
+from DLR_rt.legacy.initial_condition import (
     setInitialCondition_2x1d_lr,
     setInitialCondition_2x1d_lr_subgrids,
 )
-from DLR_rt.src.run_functions import integrate_dd_linesource
-from DLR_rt.src.util import (
+from DLR_rt.legacy.run_functions import integrate_dd_linesource
+from DLR_rt.legacy.util import (
     plot_ranks_subgrids,
 )
 

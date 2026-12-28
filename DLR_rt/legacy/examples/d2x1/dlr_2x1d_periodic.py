@@ -2,11 +2,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 from tqdm import tqdm
 
-from DLR_rt.src.grid import Grid_2x1d
-from DLR_rt.src.initial_condition import setInitialCondition_2x1d_lr
-from DLR_rt.src.integrators import PSI_lie
-from DLR_rt.src.lr import LR
-from DLR_rt.src.util import computeD_cendiff_2x1d, computeD_upwind_2x1d
+from DLR_rt.legacy.grid import Grid_2x1d
+from DLR_rt.legacy.initial_condition import setInitialCondition_2x1d_lr
+from DLR_rt.legacy.integrators import PSI_lie
+from DLR_rt.legacy.lr import LR
+from DLR_rt.legacy.util import computeD_cendiff_2x1d, computeD_upwind_2x1d
 
 
 def integrate(lr0: LR, grid: Grid_2x1d, t_f: float, dt: float, option: str = "lie", 

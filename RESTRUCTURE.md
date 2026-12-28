@@ -37,10 +37,10 @@ DLR_rt/
     hpc.py         all MPI runs: scaling, asymmetric, balance (one p per launch)
   tests/
     d1x1/          test_<module>.py, one per module above
-    legacy/        test_2x1d.py, test_util.py, old grid tests
+    legacy/        test_2x1d.py, test_util.py, test_reference.py (2x1d ground truth)
   legacy/          Stefan's code, untouched apart from import paths:
                    grid.py lr.py integrators.py run_functions.py util.py
-                   initial_condition.py, examples/{publication,d2x1}, dlr_inflow.py
+                   initial_condition.py, examples/{publication,d2x1,d1x1}
 ```
 
 Removed: `balancing/state.py` (-> subdomain.py), `domains.py` (-> grid, subdomain,
@@ -76,7 +76,8 @@ res  = integrate(subs, t_f=0.5, dt=dt, tol=1e-5, inflow=beam,       # serial
 5. Benchmarks: common.py -> runner.py + result.py metrics, one plot style; short
    timing run to confirm no slowdown.
 6. Tests into tests/d1x1 and tests/legacy; legacy code into DLR_rt/legacy/
-   (import paths + README).
+   (import paths + README). Done. Reference of the original 2x1d solver in
+   tests/legacy/data/reference_2x1d.npz.
 7. Decide the open numerics before 2x1d copies them: transport frozen in the RK4
    stages, upwind K vs centered D1, min_rank floor.
 

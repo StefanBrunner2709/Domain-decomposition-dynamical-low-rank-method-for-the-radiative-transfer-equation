@@ -12,17 +12,17 @@ import matplotlib.pyplot as plt
 import numpy as np  
 from tqdm import tqdm  
 
-from DLR_rt.src.grid import Grid_1x1d  # noqa: E402
-from DLR_rt.src.initial_condition import setInitialCondition_1x1d_lr  # noqa: E402
-from DLR_rt.src.integrators import PSI_lie, PSI_strang  # noqa: E402
-from DLR_rt.src.lr import (  # noqa: E402
+from DLR_rt.legacy.grid import Grid_1x1d  # noqa: E402
+from DLR_rt.legacy.initial_condition import setInitialCondition_1x1d_lr  # noqa: E402
+from DLR_rt.legacy.integrators import PSI_lie, PSI_strang  # noqa: E402
+from DLR_rt.legacy.lr import (  # noqa: E402
     LR,
     add_basis_functions,
     computeF_b,
     drop_basis_functions,
     computeF_b_edges,
 )
-from DLR_rt.src.util import mem_phase_end, mem_phase_start  # noqa: E402
+from DLR_rt.legacy.util import mem_phase_end, mem_phase_start  # noqa: E402
 
 from DLR_rt.paths import plots_dir
 
