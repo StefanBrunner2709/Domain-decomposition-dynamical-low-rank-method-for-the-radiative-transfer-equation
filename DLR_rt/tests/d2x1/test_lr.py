@@ -7,9 +7,9 @@ import pytest
 from DLR_rt.legacy import lr as original
 from DLR_rt.src.d2x1.grid import subgrids
 from DLR_rt.src.d2x1.lr import LR, Edge, add_basis, drop_basis, edge
+from DLR_rt.src.d2x1.sweeps import sweep
 
 TOL = 1e-4
-OPTION = {"x": "left_right", "y": "top_bottom"}
 
 
 def state(r=6, seed=0, Nphi=32, sizes_x=(8, 5, 7), min_rank=1):
@@ -32,6 +32,12 @@ def orthonormal(lr, grid) -> bool:
             and np.allclose(lr.V.T @ lr.V * grid.dphi, I, atol=1e-10))
 
 
+def extended(new, lr, grid) -> bool:
+    """After add_basis: V orthonormal, the old U and new columns of zeros."""
+    return (np.allclose(new.V.T @ new.V * grid.dphi, np.eye(new.r), atol=1e-10)
+            and np.array_equal(new.U[:, :lr.r], lr.U) and not new.U[:, lr.r:].any())
+
+
 def test_edge():
     """The edges are the outer points of f, x runs fastest."""
     grid, lr, _, _ = state()
@@ -43,31 +49,12 @@ def test_edge():
         assert e.h == (grid.dy if side in ("left", "right") else grid.dx)
 
 
-@pytest.mark.parametrize("sweep", ["x", "y"])
-@pytest.mark.parametrize("seed", range(3))
-def test_add_basis_equals_original(sweep, seed):
-    grid, lr, (lr_1, g_1), (lr_2, g_2) = state(seed=seed)
-    if sweep == "x":
-        edges = edge(lr_1, g_1, "right"), edge(lr_2, g_2, "left")
-    else:  # original: lr_1 is above, lr_2 is below
-        edges = edge(lr_1, g_1, "bottom"), edge(lr_2, g_2, "top")
-    new = add_basis(lr, grid, *edges, TOL, np.random.default_rng(1))
-    g = copy.copy(grid)
-    g.r = lr.r
-    old, _ = original.add_basis_functions_v2(
-        original.LR(lr.U, lr.S, lr.V), g, TOL, lr_1, lr_2, OPTION[sweep],
-        grid_1=g_1, grid_2=g_2, rng=np.random.default_rng(1))
-    assert lr.r < new.r == g.r
-    for a in "USV":
-        np.testing.assert_allclose(getattr(new, a), getattr(old, a), atol=1e-10)
-
-
 def test_add_basis_contains_f_and_edges():
     """f and the edges are in the new basis up to the tolerance."""
     grid, lr, (lr_1, g_1), (lr_2, g_2) = state()
     edges = edge(lr_1, g_1, "right"), edge(lr_2, g_2, "left")
-    new = add_basis(lr, grid, *edges, TOL, np.random.default_rng(1))
-    assert orthonormal(new, grid) and np.array_equal(new.U[:, :lr.r], lr.U)
+    new = add_basis(lr, grid, *edges, TOL)
+    assert new.r > lr.r and extended(new, lr, grid)
     thr = TOL * np.sqrt(grid.Nx * grid.Ny * grid.Nphi * grid.dx * grid.dy * grid.dphi)
     w = grid.dx * grid.dy * grid.dphi
     assert np.linalg.norm(new.full() - lr.full()) * np.sqrt(w) < thr
@@ -81,7 +68,7 @@ def test_add_basis_dark_edges():
     """Nothing comes in: the rank and f stay the same."""
     grid, lr, _, _ = state()
     dark = Edge(np.zeros((grid.Ny, 1)), np.ones((grid.Nphi, 1)), grid.dy)
-    new = add_basis(lr, grid, dark, dark, TOL, np.random.default_rng(1))
+    new = add_basis(lr, grid, dark, dark, TOL)
     assert new.r == lr.r and orthonormal(new, grid)
     np.testing.assert_allclose(new.full(), lr.full(), atol=1e-12)
 
@@ -91,19 +78,8 @@ def test_add_basis_largest_rank(Nphi, sizes_x):
     """The rank stays <= Nphi (8) and <= Nx * Ny (2 * 10)."""
     grid, lr, (lr_1, g_1), (lr_2, g_2) = state(8 if Nphi == 8 else 18, 0, Nphi, sizes_x)
     edges = edge(lr_1, g_1, "right"), edge(lr_2, g_2, "left")
-    new = add_basis(lr, grid, *edges, 1e-14, np.random.default_rng(1))
-    assert new.r == min(Nphi, grid.Nx * grid.Ny) and orthonormal(new, grid)
-
-
-@pytest.mark.parametrize("min_rank", [1, 5])
-@pytest.mark.parametrize("tol", [1e-1, 1e-3, 1e-12])
-def test_drop_basis_equals_original(tol, min_rank):
-    grid, lr, _, _ = state(min_rank=min_rank)
-    new, g = drop_basis(lr, grid, tol), copy.copy(grid)
-    old, _ = original.drop_basis_functions(original.LR(lr.U, lr.S, lr.V), g, tol,
-                                           min_rank, dimensions="2x1d")
-    assert min_rank <= new.r == g.r <= lr.r and orthonormal(new, grid)
-    np.testing.assert_allclose(new.full(), old.U @ old.S @ old.V.T, atol=1e-10)
+    new = add_basis(lr, grid, *edges, 1e-14)
+    assert new.r == min(Nphi, grid.Nx * grid.Ny) and extended(new, lr, grid)
 
 
 def test_drop_basis_zero():
@@ -147,31 +123,36 @@ def test_legacy_edge_y():
     equal((above.K @ above.V.T)[:, down], F_b[grid.Nx:, down])
 
 
-def test_legacy_orthonormal_new_columns():
-    """_orthonormal_new_columns = the function of the same name."""
-    grid, lr, _, _ = state()
-    X, w = np.random.default_rng(1).random((len(lr.U), 3)), grid.dx * grid.dy
-    equal(_orthonormal_new_columns(lr.U, X, w),
-          original._orthonormal_new_columns(lr.U, X, w))
-
-
 @pytest.mark.parametrize("tol", [1e-2, 1e-4, 1e-6])
-@pytest.mark.parametrize("sweep", ["x", "y"])
-def test_legacy_add_basis(sweep, tol):
-    """add_basis = add_basis_functions_v2, with the same random numbers."""
-    grid, lr, (lr_1, grid_1), (lr_2, grid_2) = state()
-    if sweep == "x":
+@pytest.mark.parametrize("axis", ["x", "y"])
+@pytest.mark.parametrize("seed", range(3))
+def test_legacy_add_basis(axis, tol, seed):
+    """
+    add_basis = add_basis_functions_v2 except for the new columns of U: zeros instead of
+    random ones. After a sweep nothing is left of this difference.
+    """
+    grid, lr, (lr_1, grid_1), (lr_2, grid_2) = state(seed=seed)
+    if axis == "x":
         option, sides = "left_right", ("right", "left")
     else:  # the original takes first the neighbour above, then the one below
         option, sides = "top_bottom", ("bottom", "top")
-    new = add_basis(lr, grid, edge(lr_1, grid_1, sides[0]),
-                    edge(lr_2, grid_2, sides[1]), tol, np.random.default_rng(1))
+        lr_1, lr_2 = state(seed=seed + 1)[1], state(seed=seed + 2)[1]
+        grid_1 = grid_2 = grid  # as wide as the subdomain
+    edges = edge(lr_1, grid_1, sides[0]), edge(lr_2, grid_2, sides[1])
+    new = add_basis(lr, grid, *edges, tol)
     old, grid_old = original.add_basis_functions_v2(
         *legacy_input(lr, grid), tol, lr_1, lr_2, option, grid_1=grid_1, grid_2=grid_2,
         rng=np.random.default_rng(1))
-    assert new.r == grid_old.r
-    for a in "USV":
-        equal(getattr(new, a), getattr(old, a))
+    assert new.r == grid_old.r and extended(new, lr, grid)
+    equal(old.U[:, :lr.r], lr.U)
+    equal(new.S, old.S)
+    equal(new.V, old.V)
+
+    if axis == "y":
+        edges = edges[::-1]  # sweep: first below, then above
+    new = sweep(new, grid, axis, *edges, 0.01)
+    assert orthonormal(new, grid)
+    equal(new.full(), sweep(LR(old.U, old.S, old.V), grid, axis, *edges, 0.01).full())
 
 
 @pytest.mark.parametrize("min_rank", [1, 5])
@@ -182,6 +163,6 @@ def test_legacy_drop_basis(tol, min_rank):
     new = drop_basis(lr, grid, tol)
     old, grid_old = original.drop_basis_functions(*legacy_input(lr, grid), tol,
                                                   min_rank, dimensions="2x1d")
-    assert new.r == grid_old.r
+    assert min_rank <= new.r == grid_old.r <= lr.r and orthonormal(new, grid)
     for a in "USV":
         equal(getattr(new, a), getattr(old, a))

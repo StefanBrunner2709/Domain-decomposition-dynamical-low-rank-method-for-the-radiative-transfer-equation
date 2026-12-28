@@ -1,11 +1,15 @@
-""" 
-Transport in x of one 2x1d subdomain: df/dt = - cos(phi) df /dx 
+"""
+Time step of one 2x1d subdomain: transport in x, transport in y, collision and source
 
-    lr = add_basis(lr, grid, left, right, tol, rng)     # lr.py
-    lr = x_sweep(lr, grid, left, right, dt)             # K, S and L step
+    x: df/dt = -cos(phi) df/dx      y: df/dt = -sin(phi) df/dy
+
+    lr = add_basis(lr, grid, left, right, tol)          # lr.py
+    lr = sweep(lr, grid, "x", left, right, dt)          # K, S and L step
     lr = drop_basis(lr, grid, tol)
+    ...                                                 # same with "y", below, above
+    lr = collision(lr, grid, dt)                        # local, no edges
 
-left, right: the touching edges of two neighbours
+left, right, below, above: the touching edges of the neighbours, see lr.edge
 """
 from dataclasses import dataclass
 
@@ -148,6 +152,74 @@ def sweep(lr: LR, grid, axis: str, edge_1: Edge, edge_2: Edge, dt: float) -> LR:
     # L step
     L = lr.V @ lr.S.T
     L += dt * Lstep(lr, D1, d)
+    lr.V, St = np.linalg.qr(L)
+    lr.S = St.T
+    lr.V /= np.sqrt(grid.dphi)
+    lr.S *= np.sqrt(grid.dphi)
+    return lr
+
+
+### Collision and source: df/dt = c_s rho / (2 pi) - c_t f + source / (2 pi)
+### Everything is local, no edges needed
+
+def RK4(f, rhs, dt: float) -> np.ndarray:
+    """One step of the classical Runge-Kutta method for df/dt = rhs(f)."""
+    k1 = rhs(f)
+    k2 = rhs(f + dt / 2 * k1)
+    k3 = rhs(f + dt / 2 * k2)
+    k4 = rhs(f + dt * k3)
+    return f + dt / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
+
+
+def computeC2(lr: LR, grid) -> np.ndarray:
+    """C2 = int V dphi, shape (1, r)"""
+    return lr.V.sum(axis=0, keepdims=True) * grid.dphi
+
+
+def computeB(L, grid) -> np.ndarray:
+    """B1 = int L dphi, shape (1, r)"""
+    return L.sum(axis=0, keepdims=True) * grid.dphi
+
+
+def computeQ(lr: LR, grid) -> np.ndarray:
+    """Q = int U source dx dy, shape (1, r)"""
+    return grid.source * lr.U.sum(axis=0, keepdims=True) * grid.dx * grid.dy
+
+
+def Kstep3(K, C2, grid) -> np.ndarray:
+    """dK/dt = c_s / (2 pi) K C2^T C2 - c_t K + source / (2 pi) C2"""
+    return (grid.c_s * K @ C2.T @ C2 + grid.source * C2) / (2 * np.pi) - grid.c_t * K
+
+
+def Sstep3(S, C2, Q, grid) -> np.ndarray:
+    """dS/dt = -c_s / (2 pi) S C2^T C2 + c_t S - 1 / (2 pi) Q^T C2"""
+    return -(grid.c_s * S @ C2.T @ C2 + Q.T @ C2) / (2 * np.pi) + grid.c_t * S
+
+
+def Lstep3(L, B1, Q, grid) -> np.ndarray:
+    """dL/dt = c_s / (2 pi) B1 - c_t L + 1 / (2 pi) Q, B1 and Q for every phi"""
+    return (grid.c_s * B1 + Q) / (2 * np.pi) - grid.c_t * L
+
+
+def collision(lr: LR, grid, dt: float) -> LR:
+    """One time step of collision and source, the rank stays the same."""
+    lr = LR(lr.U, lr.S, lr.V)  # the lr of the caller does not change
+
+    # K step
+    C2 = computeC2(lr, grid)
+    K = RK4(lr.U @ lr.S, lambda K: Kstep3(K, C2, grid), dt)
+    lr.U, lr.S = np.linalg.qr(K)
+    lr.U /= np.sqrt(grid.dx * grid.dy)
+    lr.S *= np.sqrt(grid.dx * grid.dy)
+
+    # S step
+    Q = computeQ(lr, grid)
+    lr.S = RK4(lr.S, lambda S: Sstep3(S, C2, Q, grid), dt)
+
+    # L step
+    L = lr.V @ lr.S.T
+    B1 = computeB(L, grid)
+    L = RK4(L, lambda L: Lstep3(L, B1, Q, grid), dt)
     lr.V, St = np.linalg.qr(L)
     lr.S = St.T
     lr.V /= np.sqrt(grid.dphi)

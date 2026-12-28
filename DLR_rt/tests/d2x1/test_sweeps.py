@@ -1,6 +1,6 @@
 """
 Tests for DLR_rt/src/d2x1/sweeps.py: every function against its counterpart in the
-original solver (DLR_rt/legacy), in x and y, then two checks without the original.
+original solver (DLR_rt/legacy), in x and y, then checks without the original.
 """
 import numpy as np
 import pytest
@@ -195,4 +195,88 @@ def test_constant_state():
         lr = sweeps.sweep(lr, grid, "y", in_y, in_y, DT)
     equal(lr.full(), 1.0)
 
-    
+
+### Collision and source against the original
+
+MATERIALS = {"scattering": (1.0, 1.0, 0.0), "absorber": (0.0, 10.0, 0.0),
+             "source": (1.0, 1.0, 1.0), "all": (2.0, 5.0, 3.0),
+             "vacuum": (0.0, 0.0, 0.0)}
+
+
+@pytest.fixture(params=MATERIALS)
+def material(request):
+    """The case with c_s, c_t and source, and the source as the original wants it."""
+    case = Case("x")
+    grid = case.grid
+    grid.c_s, grid.c_t, grid.source = MATERIALS[request.param]
+    grid.coeff = [1.0, grid.c_s, grid.c_t]
+    case.source = np.full((grid.Nx * grid.Ny, 1), grid.source) if grid.source else None
+    case.C2 = legacy.computeC(case.lr, grid, "2x1d")[1]
+    return case
+
+
+def test_legacy_computeC2(case):
+    equal(sweeps.computeC2(case.lr, case.grid),
+          legacy.computeC(case.lr, case.grid, "2x1d")[1])
+
+
+def test_legacy_computeB(case):
+    L = case.lr.V @ case.lr.S.T
+    equal(sweeps.computeB(L, case.grid), legacy.computeB(L, case.grid, "2x1d"))
+
+
+def test_legacy_RK4():
+    f = np.linspace(0, 1, 5)
+    equal(sweeps.RK4(f, np.cos, 0.1), f + 0.1 * RK4(f, np.cos, 0.1))
+
+
+def test_legacy_Kstep3(material):
+    lr, grid, C2 = material.lr, material.grid, material.C2
+    K = lr.U @ lr.S
+    equal(sweeps.Kstep3(K, C2, grid), legacy.Kstep3(K, C2, grid, lr, material.source))
+
+
+def test_legacy_Sstep3(material):
+    lr, grid, C2 = material.lr, material.grid, material.C2
+    equal(sweeps.Sstep3(lr.S, C2, sweeps.computeQ(lr, grid), grid),
+          legacy.Sstep3(lr.S, C2, grid, lr, material.source))
+
+
+def test_legacy_Lstep3(material):
+    lr, grid = material.lr, material.grid
+    L = lr.V @ lr.S.T
+    B1 = legacy.computeB(L, grid, "2x1d")
+    equal(sweeps.Lstep3(L, B1, sweeps.computeQ(lr, grid), grid),
+          legacy.Lstep3(L, B1, grid, lr, material.source))
+
+
+def test_legacy_collision(material):
+    """collision = step 3 of PSI_splitting_lie"""
+    grid, C2, source = material.grid, material.C2, material.source
+    w = grid.dx * grid.dy
+    lr = legacy.LR(material.lr.U, material.lr.S, material.lr.V)
+    K = lr.U @ lr.S
+    K = K + DT * RK4(K, lambda K: legacy.Kstep3(K, C2, grid, lr, source), DT)
+    U, S = np.linalg.qr(K)
+    lr.U, lr.S = U / np.sqrt(w), S * np.sqrt(w)
+    lr.S = lr.S + DT * RK4(lr.S, lambda S: legacy.Sstep3(S, C2, grid, lr, source), DT)
+    L = lr.V @ lr.S.T
+    B1 = legacy.computeB(L, grid, "2x1d")
+    L = L + DT * RK4(L, lambda L: legacy.Lstep3(L, B1, grid, lr, source), DT)
+
+    before = material.lr.full()
+    equal(sweeps.collision(material.lr, grid, DT).full(), lr.U @ L.T)
+    assert np.array_equal(material.lr.full(), before)  # the input does not change
+
+
+### Collision without the original
+
+def test_collision_exact_solution():
+    """c_s = c_t = c, full rank: rho stays, f -> rho / (2 pi) like exp(-c t)."""
+    case = Case("x", r=8, Nphi=8)
+    grid, c = case.grid, 5.0
+    grid.c_s = grid.c_t = c
+    f = case.lr.full()
+    mean = f.mean(axis=1, keepdims=True)  # rho / (2 pi)
+    new = sweeps.collision(case.lr, grid, DT).full()
+    np.testing.assert_allclose(new, mean + (f - mean) * np.exp(-c * DT), atol=1e-7)
