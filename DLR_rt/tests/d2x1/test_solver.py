@@ -6,7 +6,7 @@ import pytest
 
 from DLR_rt.src.d2x1.grid import subgrids
 from DLR_rt.src.d2x1.problems import LINESOURCE, PROBLEMS, left_inflow
-from DLR_rt.src.d2x1.solver import Result, edges, initial_lr, integrate
+from DLR_rt.src.d2x1.solver import Result, edges, initial_lr, integrate, neighbour
 
 REFERENCE = Path(__file__).parents[1] / "legacy" / "data" / "reference_2x1d.npz"
 
@@ -16,7 +16,8 @@ def error(f, ref):
 
 
 def start(grids, rho):
-    return [initial_lr(g, rho, np.random.default_rng(k)) for k, g in enumerate(grids)]
+    return {k: initial_lr(g, rho, np.random.default_rng(k))
+            for k, g in enumerate(grids)}
 
 
 def rho_xy(x, y):
@@ -30,15 +31,22 @@ def test_initial_lr():
     """f = rho / (2 pi) in every subdomain, glued together in the right order."""
     lrs = start(GRIDS, rho_xy)
     x, y = (np.arange(12) + 0.5) / 12, (np.arange(9) + 0.5) / 9
-    res = Result(GRIDS, lrs, 3, [0.0], [])
+    res = Result(GRIDS, lrs, 3, [0.0], {})
     ref = rho_xy(x, y[:, None])
     np.testing.assert_allclose(res.rho(), ref, atol=1e-12)
     np.testing.assert_allclose(res.f(), np.repeat(ref[..., None], 8, 2) / (2 * np.pi),
                                atol=1e-12)
-    for lr, g in zip(lrs, GRIDS):
+    for lr, g in zip(lrs.values(), GRIDS):
         I = np.eye(g.min_rank)
         np.testing.assert_allclose(lr.U.T @ lr.U * g.dx * g.dy, I, atol=1e-12)
         np.testing.assert_allclose(lr.V.T @ lr.V * g.dphi, I, atol=1e-12)
+
+
+def test_neighbour():
+    """3 columns, 2 rows. No step from the end of a row to the start of the next one."""
+    sides = ("left", "right", "bottom", "top")
+    assert [neighbour(2, s, 3, 2) for s in sides] == [1, None, None, 5]
+    assert [neighbour(3, s, 3, 2) for s in sides] == [None, 4, 0, None]
 
 
 @pytest.mark.parametrize("axis", ["x", "y"])
@@ -46,7 +54,7 @@ def test_edges(axis):
     """The points just outside of every subdomain, at the domain border the inflow."""
     h = 1 / 12 if axis == "x" else 1 / 9
     pairs = edges(start(GRIDS, rho_xy), GRIDS, 3, left_inflow, axis)
-    for g, pair in zip(GRIDS, pairs, strict=True):
+    for g, pair in zip(GRIDS, pairs.values(), strict=True):
         s, ends = (g.Y, g.X[[0, -1]]) if axis == "x" else (g.X, g.Y[[0, -1]])
         sides = ("left", "right") if axis == "x" else ("bottom", "top")
         for e, side, pos in zip(pair, sides, (ends[0] - h, ends[1] + h)):
@@ -89,7 +97,7 @@ def test_last_step_ends_at_t_f():
     grids = LINESOURCE.grids(16, 16, 8, min_rank=3)
     res = integrate(LINESOURCE, grids, 0.1, 0.03, progress=False)
     np.testing.assert_allclose(res.time, [0, 0.03, 0.06, 0.09, 0.1])
-    assert np.shape(res.ranks) == (5, 64)
+    assert np.shape(list(res.ranks.values())) == (64, 5)
 
 
 @pytest.mark.slow

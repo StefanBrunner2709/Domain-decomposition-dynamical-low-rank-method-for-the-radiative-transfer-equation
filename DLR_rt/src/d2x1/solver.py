@@ -1,9 +1,11 @@
 """
-One time step and the time loop of the 2x1d domain decomposition, serial.
+One time step and the time loop of the 2x1d domain decomposition, serial and MPI.
 
     grids = LATTICE.grids(Nx=42, Ny=42, Nphi=32)
     res = integrate(LATTICE, grids, t_f=0.3, dt=0.5 / 42, tol=1e-5)
     res.rho()                                        # density, shape (Ny, Nx)
+
+    res = integrate(LATTICE, grids, 0.3, 0.5 / 42, comm=MPI.COMM_WORLD)  # see mpi.py
 
 One step (Lie splitting), each part for all subdomains before the next one starts:
 
@@ -12,6 +14,10 @@ One step (Lie splitting), each part for all subdomains before the next one start
 y_edges: which values of the neighbours the y sweep sees
     "new"  after the x sweep, as written above: needs a second exchange per step
     "old"  from the start of the step, as in the original: one exchange per step
+
+Every subdomain has a global number k = j * nx + i (column i, row j). lrs is a dict
+{k: LR}: all subdomains in a serial run, only its own ones on an MPI process. The grids
+are small, every process has the full list.
 """
 from dataclasses import dataclass
 
@@ -23,18 +29,22 @@ from DLR_rt.src.d2x1.problems import Problem
 from DLR_rt.src.d2x1.sweeps import collision, sweep
 
 
+OPPOSITE = {"left": "right", "right": "left", "bottom": "top", "top": "bottom"}
+SIDES = {"x": ("left", "right"), "y": ("bottom", "top")}
+
+
 @dataclass
 class Result:
-    grids: list             # [subdomain], row by row from the bottom left
-    lrs: list[LR]           # [subdomain]
-    nx: int                 # subdomains in x
-    time: list[float]       # [step], starts with 0
-    ranks: list[list[int]]  # [step][subdomain], starts with the initial ranks
+    grids: list                  # [subdomain], row by row from the bottom left
+    lrs: dict[int, LR]           # {subdomain: state at t_f}
+    nx: int                      # subdomains in x
+    time: list[float]            # [step], starts with 0
+    ranks: dict[int, list[int]]  # {subdomain: rank per step}, starts at t = 0
 
     def f(self) -> np.ndarray:
         """Full f of all subdomains glued together, shape (Ny, Nx, Nphi)."""
-        blocks = [lr.full().reshape(g.Ny, g.Nx, g.Nphi)
-                  for lr, g in zip(self.lrs, self.grids)]
+        blocks = [self.lrs[k].full().reshape(g.Ny, g.Nx, g.Nphi)
+                  for k, g in enumerate(self.grids)]
         rows = [np.concatenate(blocks[k:k + self.nx], axis=1)
                 for k in range(0, len(blocks), self.nx)]
         return np.concatenate(rows, axis=0)
@@ -64,70 +74,99 @@ def inflow_edge(grid, inflow, side: str) -> Edge:
     return Edge(np.eye(len(s)), inflow(side, s, grid.PHI).T, h)
 
 
-def edges(lrs, grids, nx: int, inflow, axis: str) -> list[tuple[Edge, Edge]]:
+def neighbour(k: int, side: str, nx: int, ny: int) -> int | None:
     """
-    The two edges that touch each subdomain: left, right (x) or below, above (y).
+    Number of the subdomain next to k on one side, None at the border of the domain.
 
-    Subdomain (i, j) has the number k = j * nx + i: its neighbours in x are k - 1 and
-    k + 1, in y k - nx and k + nx. Without a neighbour the edge is the physical inflow.
+    Example nx = 3, ny = 2:      3  4  5      right of 3 -> 4,  top of 1 -> 4
+                                 0  1  2      right of 2 -> None (not 3)
     """
-    ny = len(grids) // nx
-    low, high = ("left", "right") if axis == "x" else ("bottom", "top")
-    pairs = []
-    for k, g in enumerate(grids):
-        j, i = divmod(k, nx)
-        pos, n, shift = (i, nx, 1) if axis == "x" else (j, ny, nx)
-        a, b = k - shift, k + shift
-        # The high side of the lower neighbour touches our low side
-        e1 = (edge(lrs[a], grids[a], high) if pos > 0
-              else inflow_edge(g, inflow, low))
-        e2 = (edge(lrs[b], grids[b], low) if pos < n - 1
-              else inflow_edge(g, inflow, high))
-        pairs.append((e1, e2))
-    return pairs
+    j, i = divmod(k, nx)  # k = j * nx + i: row j, column i
+    if side == "left":
+        i -= 1
+    elif side == "right":
+        i += 1
+    elif side == "bottom":
+        j -= 1
+    elif side == "top":
+        j += 1
+    inside = 0 <= i < nx and 0 <= j < ny
+    return j * nx + i if inside else None
 
 
-def transport(lrs, grids, pairs, axis: str, dt: float, tol: float) -> list[LR]:
-    """The sweep in x or y with rank adaptivity, for all subdomains."""
-    new = []
-    for lr, g, (edge_1, edge_2) in zip(lrs, grids, pairs):
-        lr = add_basis(lr, g, edge_1, edge_2, tol)
-        lr = sweep(lr, g, axis, edge_1, edge_2, dt)
-        new.append(drop_basis(lr, g, tol))
+def edges(lrs, grids, nx: int, inflow, axis: str, halo=None) -> dict:
+    """{k: (edge_1, edge_2)}, what touches k: left, right (x) or below, above (y)."""
+    # 1. The own edges, as the neighbours need them
+    known = {(k, side): edge(lr, grids[k], side)
+             for k, lr in lrs.items() for side in SIDES[axis]}
+
+    # 2. MPI: swap edges with the other processes. The only communication of a step
+    if halo is not None:
+        known |= halo.exchange(known)
+
+    # 3. What touches k on the left is the right edge of the left neighbour
+    def touching(k, side):
+        b = neighbour(k, side, nx, len(grids) // nx)
+        if b is None:
+            return inflow_edge(grids[k], inflow, side)
+        return known[b, OPPOSITE[side]]
+
+    return {k: tuple(touching(k, side) for side in SIDES[axis]) for k in lrs}
+
+
+def transport(lrs, grids, touching, axis: str, dt: float, tol: float) -> dict[int, LR]:
+    """The sweep in x or y with rank adaptivity, for all own subdomains."""
+    new = {}
+    for k, lr in lrs.items():
+        lr = add_basis(lr, grids[k], *touching[k], tol)
+        lr = sweep(lr, grids[k], axis, *touching[k], dt)
+        new[k] = drop_basis(lr, grids[k], tol)
     return new
 
 
-def step(lrs, grids, nx: int, inflow, dt: float, tol: float,
-         y_edges: str = "new") -> list[LR]:
-    """One time step of all subdomains."""
-    left_right = edges(lrs, grids, nx, inflow, "x")
+def step(lrs, grids, nx: int, inflow, dt: float, tol: float, y_edges: str = "new",
+         halo=None) -> dict[int, LR]:
+    """One time step of all own subdomains."""
+    left_right = edges(lrs, grids, nx, inflow, "x", halo)
     if y_edges == "old":
-        below_above = edges(lrs, grids, nx, inflow, "y")
+        below_above = edges(lrs, grids, nx, inflow, "y", halo)
 
     lrs = transport(lrs, grids, left_right, "x", dt, tol)
 
     if y_edges == "new":
-        below_above = edges(lrs, grids, nx, inflow, "y")
+        below_above = edges(lrs, grids, nx, inflow, "y", halo)
     lrs = transport(lrs, grids, below_above, "y", dt, tol)
 
-    return [collision(lr, g, dt) for lr, g in zip(lrs, grids)]
+    return {k: collision(lr, grids[k], dt) for k, lr in lrs.items()}
 
 
 def integrate(problem: Problem, grids, t_f: float, dt: float, tol: float = 1e-6,
-              y_edges: str = "new", seed: int = 0, progress: bool = True) -> Result:
-    """Advance all subdomains of the problem from t = 0 to t_f."""
+              y_edges: str = "new", seed: int = 0, progress: bool = True,
+              comm=None) -> Result:
+    """
+    Advance all subdomains of the problem from t = 0 to t_f.
+
+    comm: None = serial. MPI: every process computes and returns only its own
+    subdomains, mpi.gather joins them.
+    """
     assert y_edges in ("new", "old")
-    nx = len(problem.widths)
-    lrs = [initial_lr(g, problem.initial, np.random.default_rng([seed, k]))
-           for k, g in enumerate(grids)]
-    t, time, ranks = 0.0, [0.0], [[lr.r for lr in lrs]]
+    nx, own, halo = len(problem.widths), range(len(grids)), None
+    if comm is not None:
+        from DLR_rt.src.d2x1.mpi import Halo  # mpi4py only for MPI runs
+        halo = Halo(comm, grids, nx)
+        own, progress = halo.own, progress and comm.Get_rank() == 0
+
+    lrs = {k: initial_lr(grids[k], problem.initial, np.random.default_rng([seed, k]))
+           for k in own}
+    t, time, ranks = 0.0, [0.0], {k: [lr.r] for k, lr in lrs.items()}
     n_steps = int(np.ceil(t_f / dt - 1e-9))  # the last step may be shorter
     for _ in tqdm(range(n_steps), desc="Running Simulation", disable=not progress):
         h = min(dt, t_f - t)
-        lrs = step(lrs, grids, nx, problem.inflow, h, tol, y_edges)
+        lrs = step(lrs, grids, nx, problem.inflow, h, tol, y_edges, halo)
         t += h
         time.append(t)
-        ranks.append([lr.r for lr in lrs])
+        for k, lr in lrs.items():
+            ranks[k].append(lr.r)
     return Result(grids, lrs, nx, time, ranks)
 
 
