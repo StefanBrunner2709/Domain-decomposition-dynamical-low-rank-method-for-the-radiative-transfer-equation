@@ -111,3 +111,77 @@ def test_drop_basis_zero():
     grid, lr, _, _ = state(min_rank=3)
     new = drop_basis(LR(lr.U, 0 * lr.S, lr.V), grid, TOL)
     assert new.r == 3 and orthonormal(new, grid) and not new.full().any()
+
+
+def equal(new, old):
+    np.testing.assert_allclose(new, old, rtol=0, atol=1e-10)
+
+
+def legacy_input(lr, grid):
+    """Copies for the original: it changes lr and keeps the rank in the grid."""
+    grid = copy.copy(grid)
+    grid.r = lr.r
+    return original.LR(lr.U, lr.S, lr.V), grid
+
+
+def test_legacy_edge_x():
+    """The edges in x = the inflow part of computeF_b_2x1d_X."""
+    grid, lr, (lr_l, grid_l), (lr_r, grid_r) = state()
+    F_b = original.computeF_b_2x1d_X(lr.full(), grid, lr_l.full(), lr_r.full(),
+                                     grid_left=grid_l, grid_right=grid_r)
+    left, right = edge(lr_l, grid_l, "right"), edge(lr_r, grid_r, "left")
+    to_right, to_left = np.cos(grid.PHI) > 1e-9, np.cos(grid.PHI) < -1e-9
+    equal((left.K @ left.V.T)[:, to_right], F_b[:grid.Ny, to_right])
+    equal((right.K @ right.V.T)[:, to_left], F_b[grid.Ny:, to_left])
+
+
+def test_legacy_edge_y():
+    """The edges in y = the inflow part of computeF_b_2x1d_Y."""
+    grid, lr, _, _ = state()
+    lr_below, lr_above = state(seed=1)[1], state(seed=2)[1]  # on the same grid
+    F_b = original.computeF_b_2x1d_Y(lr.full(), grid, lr_below.full(), lr_above.full(),
+                                     grid_bottom=grid, grid_top=grid)
+    below, above = edge(lr_below, grid, "top"), edge(lr_above, grid, "bottom")
+    up, down = np.sin(grid.PHI) > 1e-9, np.sin(grid.PHI) < -1e-9
+    equal((below.K @ below.V.T)[:, up], F_b[:grid.Nx, up])
+    equal((above.K @ above.V.T)[:, down], F_b[grid.Nx:, down])
+
+
+def test_legacy_orthonormal_new_columns():
+    """_orthonormal_new_columns = the function of the same name."""
+    grid, lr, _, _ = state()
+    X, w = np.random.default_rng(1).random((len(lr.U), 3)), grid.dx * grid.dy
+    equal(_orthonormal_new_columns(lr.U, X, w),
+          original._orthonormal_new_columns(lr.U, X, w))
+
+
+@pytest.mark.parametrize("tol", [1e-2, 1e-4, 1e-6])
+@pytest.mark.parametrize("sweep", ["x", "y"])
+def test_legacy_add_basis(sweep, tol):
+    """add_basis = add_basis_functions_v2, with the same random numbers."""
+    grid, lr, (lr_1, grid_1), (lr_2, grid_2) = state()
+    if sweep == "x":
+        option, sides = "left_right", ("right", "left")
+    else:  # the original takes first the neighbour above, then the one below
+        option, sides = "top_bottom", ("bottom", "top")
+    new = add_basis(lr, grid, edge(lr_1, grid_1, sides[0]),
+                    edge(lr_2, grid_2, sides[1]), tol, np.random.default_rng(1))
+    old, grid_old = original.add_basis_functions_v2(
+        *legacy_input(lr, grid), tol, lr_1, lr_2, option, grid_1=grid_1, grid_2=grid_2,
+        rng=np.random.default_rng(1))
+    assert new.r == grid_old.r
+    for a in "USV":
+        equal(getattr(new, a), getattr(old, a))
+
+
+@pytest.mark.parametrize("min_rank", [1, 5])
+@pytest.mark.parametrize("tol", [1e-1, 1e-3, 1e-12])
+def test_legacy_drop_basis(tol, min_rank):
+    """drop_basis = drop_basis_functions."""
+    grid, lr, _, _ = state(min_rank=min_rank)
+    new = drop_basis(lr, grid, tol)
+    old, grid_old = original.drop_basis_functions(*legacy_input(lr, grid), tol,
+                                                  min_rank, dimensions="2x1d")
+    assert new.r == grid_old.r
+    for a in "USV":
+        equal(getattr(new, a), getattr(old, a))

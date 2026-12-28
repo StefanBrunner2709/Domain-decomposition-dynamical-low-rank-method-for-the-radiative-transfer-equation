@@ -91,3 +91,62 @@ def test_order_and_mine():
     for a, b in zip(mine, grids[2:5], strict=True):
         assert np.array_equal(a.X, b.X) and np.array_equal(a.Y, b.Y)
         assert a.source == b.source
+
+
+###### Test every function against the original counterpart in (DLR_rt/legacy/grid.py)
+
+def assert_same(new, old):
+    """The same points, spacings and number of points."""
+    for a in ("X", "Y", "PHI", "dx", "dy", "dphi"):
+        np.testing.assert_allclose(getattr(new, a), getattr(old, a), atol=1e-14)
+    assert (new.Nx, new.Ny, new.Nphi) == (old.Nx, old.Ny, old.Nphi)
+
+
+def legacy_grid(Nx, Ny):
+    return Grid_2x1d(Nx, Ny, 32, _option_dd="dd")
+
+
+def test_legacy_Grid():
+    """Grid = Grid_2x1d, from the same points X and Y."""
+    old = legacy_grid(20, 12)
+    assert_same(Grid(old.X, old.Y, 32), old)
+
+
+def test_legacy_one_domain():
+    """subgrids without splitting = the full Grid_2x1d."""
+    assert_same(subgrids(20, 12, 32)[0], legacy_grid(20, 12))
+
+
+def test_legacy_split_x():
+    """subgrids(nx=2) = Grid_2x1d.split_x: left, right."""
+    for new, old in zip(subgrids(20, 12, 32, nx=2), legacy_grid(20, 12).split_x(),
+                        strict=True):
+        assert_same(new, old)
+
+
+def test_legacy_split_y():
+    """subgrids(ny=2) = Grid_2x1d.split_y: bottom, top."""
+    for new, old in zip(subgrids(20, 12, 32, ny=2), legacy_grid(20, 12).split_y(),
+                        strict=True):
+        assert_same(new, old)
+
+
+HOHLRAUM = [4, 16, 40, 16, 4]
+
+
+@pytest.mark.parametrize("N, n, sizes, option", [
+    (42, 7, None, dict(option_coeff="lattice")),
+    (80, 5, HOHLRAUM, dict(option_split="hohlraum")),
+    (40, 8, None, dict(n_split_x=8, n_split_y=8)),
+], ids=["lattice", "hohlraum", "linesource"])
+def test_legacy_split_grid_into_subgrids(N, n, sizes, option):
+    """subgrids(nx, ny) = Grid_2x1d.split_grid_into_subgrids, also the coefficients."""
+    rows = legacy_grid(N, N).split_grid_into_subgrids(**option)
+    c_s = [[g.coeff[1] for g in row] for row in rows]
+    c_t = [[g.coeff[2] for g in row] for row in rows]
+    new = subgrids(N, N, 32, n, n, sizes, sizes, c_s, c_t)
+    old = [g for row in rows for g in row]  # row by row from the bottom left
+    for g, r in zip(new, old, strict=True):
+        assert_same(g, r)
+        assert [1.0, g.c_s, g.c_t] == r.coeff
+
