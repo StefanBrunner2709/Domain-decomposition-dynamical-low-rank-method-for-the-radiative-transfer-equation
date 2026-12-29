@@ -1,0 +1,11 @@
+\boolfalse {citerequest}\boolfalse {citetracker}\boolfalse {pagetracker}\boolfalse {backtracker}\relax 
+\babel@toc {english}{}
+\contentsline {section}{\numberline {1}Introduction}{1}{section.1}%
+\contentsline {section}{\numberline {2}Methodology}{2}{section.2}%
+\contentsline {subsection}{\numberline {2.1}The Radiative Transfer Equation}{2}{subsection.2.1}%
+\contentsline {subsubsection}{\numberline {2.1.1}The 1x1d model}{2}{subsubsection.2.1.1}%
+\contentsline {subsubsection}{\numberline {2.1.2}The 2x1d model}{2}{subsubsection.2.1.2}%
+\contentsline {subsection}{\numberline {2.2}Dynamic low-rank approximation}{3}{subsection.2.2}%
+\contentsline {section}{\numberline {3}Results and Discussion}{4}{section.3}%
+\contentsline {section}{\numberline {4}Conclusion and Outlook}{5}{section.4}%
+\contentsline {section}{\numberline {5}Appendix}{6}{section.5}%

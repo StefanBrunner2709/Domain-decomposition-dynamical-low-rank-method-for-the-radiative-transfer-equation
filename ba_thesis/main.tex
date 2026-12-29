@@ -1,0 +1,420 @@
+\documentclass[english,12pt,a4paper]{article}
+
+%%%%%%%%%%%%%%%%% Thesis Data %%%%%%%%%%%%%%%%%
+\newcommand{\thesistitle}{Title of the Thesis}
+\newcommand{\thesissubtitle}{Subtitle of the Thesis}
+\newcommand{\thesistype}{Bachelor Thesis}
+\newcommand{\thesisauthor}{Lukas Meinschad, MSc.}
+\newcommand{\thesisdate}{\today}
+\newcommand{\thesissupervisors}{Univ.-Prof.\@ Lukas Einkemmer, PhD}
+\newcommand{\thesisuniversity}{Leopold-Franzens-University Innsbruck}
+\newcommand{\thesisdepartment}{Department of Mathematics}
+
+%%%%%%%%%%%%%%%%% Packages %%%%%%%%%%%%%%%%%
+\usepackage{siunitx}
+\sisetup{
+	inter-unit-product = \ensuremath{\cdot},
+	exponent-product = \ensuremath{\cdot}
+}
+\usepackage[T1]{fontenc}
+
+% Unicode characters that can appear in bibliography titles
+\DeclareUnicodeCharacter{03C0}{$\pi$}
+\DeclareUnicodeCharacter{2212}{$-$}
+\DeclareUnicodeCharacter{22EF}{$\cdots$}
+\DeclareUnicodeCharacter{2264}{$\leq$}
+
+\usepackage[english]{babel}
+\usepackage{csquotes}
+\usepackage{sansmathfonts}
+\usepackage[table, dvipsnames]{xcolor}
+\usepackage{lmodern}
+\usepackage{inconsolata}
+\usepackage{microtype}
+\usepackage{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{pdfpages}
+
+% Math
+\usepackage{amsmath, amssymb, amsthm, bm}
+
+% Figures and tables
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{subcaption}
+\usepackage{tikz}
+\usetikzlibrary{shadows, arrows.meta, trees, shapes.geometric, positioning}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage[flushleft]{threeparttable}
+\usepackage{adjustbox}
+\usepackage{changepage}
+
+% Bibliography
+\usepackage[
+	bibstyle=chem-acs,
+	citestyle=numeric,
+	sorting=none,
+	articletitle=true,
+	isbn=false,
+	doi=false,
+	url=false,
+	eprint=false,
+]{biblatex}
+\addbibresource{refs.bib}
+\DeclareFieldFormat{labelnumberwidth}{\mkbibbrackets{#1}}
+\AtEveryBibitem{%
+	\clearfield{urldate}%
+	\clearfield{note}%
+}
+
+\usepackage{hyperref}
+
+% Code and algorithms
+\usepackage{listings}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\algdef{SE}[TRY]{Try}{EndTry}{\textbf{try}}{\textbf{end try}}
+\algdef{Ce}[TRY]{TRY}{Except}{EndTry}[1]{\textbf{except} #1}
+
+\usepackage{todonotes}
+
+%%%%%%%%%%%%%%%%% Layout %%%%%%%%%%%%%%%%%
+\geometry{a4paper, left=2.5cm,right=2.5cm,top=2.5cm,bottom=2.5cm}
+\setlength{\marginparwidth}{2cm}
+
+\usepackage{parskip}
+\setlength{\parskip}{1em}
+\setlength{\parindent}{0pt}
+
+% Numbering
+\setcounter{secnumdepth}{4}
+\setcounter{tocdepth}{4}
+\numberwithin{equation}{subsection}
+
+\titleformat{\paragraph}
+{\normalfont\normalsize\bfseries}{\theparagraph}{1em}{}
+\titlespacing*{\paragraph}{0pt}{3.25ex plus 1ex minus .2ex}{1.5ex plus .2ex}
+
+%%%%%%%%%%%%%%%%% Environments %%%%%%%%%%%%%%%%%
+\newtheorem{definition}{Definition}[subsubsection]
+\newtheorem{proposition}{Proposition}[subsubsection]
+\newtheorem{theorem}{Theorem}[subsubsection]
+\newtheorem{lemma}{Lemma}[subsubsection]
+
+% List of symbols below an equation
+\newenvironment{conditions}
+  {\par\vspace{\abovedisplayskip}\noindent\begin{tabular}{>{$}l<{$} @{${}={}$} l}}
+  {\end{tabular}\par\vspace{\belowdisplayskip}}
+
+%%%%%%%%%%%%%%%%% Colors %%%%%%%%%%%%%%%%%
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+
+\begin{document}
+\pagenumbering{gobble}
+
+%%%%%%%%%%%%%%%%% Title Page %%%%%%%%%%%%%%%%%
+\begin{titlepage}
+	\centering
+
+	% --- Logo: top-left ---
+	\noindent
+	\begin{flushleft}
+		\IfFileExists{figures/uni_logo.jpg}
+		{\includegraphics[height=2.5cm]{figures/uni_logo.jpg}}
+		{\rule{0pt}{2.5cm}}
+	\end{flushleft}
+
+	\vspace{1.5cm}
+
+	% --- Institution ---
+	{\large
+		\thesisuniversity\\[0.2em]
+		\thesisdepartment
+	}
+
+	\vfill
+
+	% --- Title ---
+	{\LARGE\bfseries \thesistitle \par}
+
+	\vspace{0.8cm}
+
+	{\Large\bfseries \thesissubtitle \par}
+
+	\vspace{1.2cm}
+
+	{\Large \thesistype}
+
+	\vfill
+
+	% --- Author ---
+	{\large \thesisauthor}
+
+	\vspace{0.4cm}
+
+	{\normalsize \thesisdate}
+
+	\vfill
+
+	% --- Supervisors ---
+	{\normalsize
+		\textbf{Supervisor:}\\[0.3em]
+		\thesissupervisors
+	}
+
+	\vspace{1.5cm}
+\end{titlepage}
+
+%%%%%%%%%%%%%%%%% Eidesstattliche Erklärung %%%%%%%%%%%%%%%%%
+\IfFileExists{figures/e_klar.pdf}{\includepdf{figures/e_klar.pdf}}{}
+
+%%%%%%%%%%%%%%%%% Quote %%%%%%%%%%%%%%%%%
+\clearpage
+\null
+\vfill
+
+\begin{center}
+	\begin{minipage}{0.75\textwidth}
+		\large\itshape
+		``No man ever steps in the same river twice, 
+		for it's not the same river and he's not the same man.''
+
+		\vspace{1em}
+		\normalsize\upshape\normalfont
+		\hfill --- after Heraclitus (fl. c. 500 BC)
+	\end{minipage}
+\end{center}
+
+\vfill
+\null
+\newpage
+
+%%%%%%%%%%%%%%%%% Danksagung %%%%%%%%%%%%%%%%%
+\section*{Danksagung}
+
+An dieser Stelle möchte ich mich bei einigen Personen bedanken, ohne die der
+Abschluss meines Bachelorstudiums nicht möglich gewesen wäre. Sie haben meine
+Studienzeit in Innsbruck auf besondere Weise geprägt und zu einem sehr schönen
+Kapitel meines Lebens gemacht.
+
+Mein besonderer Dank gilt meinem Betreuer Lukas Einkemmer, der mir die
+Möglichkeit gegeben hat, an diesem interessanten Projekt zu arbeiten, und mir
+bei allen Fragen stets weitergeholfen hat.
+
+Ebenso möchte ich mich bei dir, Stefan, für das Bereitstellen und Erklären
+deines Codes bedanken. Für dein PhD-Studium wünsche ich dir weiterhin viel
+Erfolg. Ich bin mir sicher, dass du es meistern wirst!
+
+Natürlich danke ich auch allen am Institut für Theoretische Chemie in
+Innsbruck, allen voran dir, Klaus. Seit mittlerweile drei Jahren unterstützt du
+mich bei all meinen schrägen Ideen und teilst meinen Enthusiasmus und meine
+Liebe zur Mathematik. Danke auch an Jonas, Adrian, Armin, Katharina, Sonja,
+Wang Yin und alle weiteren Mitarbeiter, Freunde und Kollegen, die jeden Tag an
+der Uni durch nette Gespräche, lange Coffee-Sessions und auch mal das eine oder
+andere alkoholische Getränk zu etwas Besonderem machen.
+
+Auch dir, Sarah, wünsche ich viel Erfolg! Du hast deine Bachelorarbeit zwar
+erst begonnen, aber ich schätze deinen Einsatz und dein Interesse schon jetzt
+und freue mich sehr auf die weitere Zusammenarbeit.
+
+Ein großes Dankeschön geht an alle meine Freunde, die aufgrund diverser
+Proseminar-Hausaufgaben sehr oft etwas zu kurz gekommen sind. Besonders
+erwähnen möchte ich Johannes, Thomas \textit{Atzl}, Thomas, Luis \textit{I},
+Luis \textit{II}, Luca, Mario, Simon, Christoph, Kathi, Lara und Sara. Danke
+für die vielen schönen gemeinsamen Momente!
+
+Mein Dank gilt zudem allen Professoren und Kommilitonen aus dem
+Mathematikstudium. Ich habe die Studienzeit sehr genossen und möchte mich vor
+allem für euer Engagement bedanken und für den Stellenwert, den ihr der
+mathematischen Ausbildung in Innsbruck gebt.
+
+Das Wichtigste kommt zum Schluss, und das ist die Familie. Mama, Papa und
+Andi, das ist nun, um es in euren Worten zu sagen, der dritte
+\glqq Formelhaufen\grqq{}, den ihr von mir zu lesen bekommt. Danke, dass ihr
+mich immer unterstützt und für mich da seid.
+
+Diese Arbeit widme ich dir, \textit{Opa Rudi}. Ich denke sehr oft an dich,
+deine Sprüche, dein Wissen und deine lockere Art. Du bist für mich ein großes
+Vorbild und hast mir gezeigt, dass es oft nicht viel braucht, um im Leben
+glücklich zu sein.
+
+\newpage
+
+%%%%%%%%%%%%%%%%% Abstract %%%%%%%%%%%%%%%%%
+\section*{Abstract}
+
+
+\newpage
+
+%%%%%%%%%%%%%%%%% Table of Contents %%%%%%%%%%%%%%%%%
+\thispagestyle{empty}
+\tableofcontents
+\newpage
+
+\listoffigures
+\newpage
+\listoftables
+\newpage
+
+%%%%%%%%%%%%%%%%% Page Style %%%%%%%%%%%%%%%%%
+\setlength{\headheight}{26pt}
+\pagestyle{fancy}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancyhead[L]{\leftmark}
+\fancyhead[R]{\rightmark}
+\fancyfoot[C]{\thepage}
+\pagenumbering{arabic}
+
+%%%%%%%%%%%%%%%%% Main Part %%%%%%%%%%%%%%%%%
+\section{Introduction}
+\label{sec:introduction}
+
+In several branches of science, differential equations describe the central
+physical processes and play a key role in the modelling and simulation of
+complex systems \cite{zillFirstCourseDifferential2005,
+strogatzNonlinearDynamicsChaos2018, veltenMathematicalModelingSimulation2024,
+quarteroniNumericalModelsDifferential2017}. Among these, the radiative transfer equation (RTE) holds a special place, as it
+describes the transport of energy in the form of electromagnetic radiation. It
+is used in atmospheric and climate sciences
+\cite{hermanNumericalSolutionEquation1965, wendischTheoryAtmosphericRadiative2012a,
+kokhanovskyAnalyticalMethodsRadiative2025}, optics
+\cite{kloseForwardInverseProblem2010, kloseOpticalTomographyEquation2008},
+astrophysics \cite{rybickiRadiativeProcessesAstrophysics1985}, and remote sensing
+\cite{liangQuantitativeRemoteSensing2003}. As analytical solutions of the RTE exist only in highly idealized settings, for
+example under the two-stream approximation
+\cite{kryzhevoiAnalyticalSolutionRadiative2001} or in one dimension with
+only forward and backward scattering
+\cite{allakhverdianExactAnalyticalSolution2023}, modern simulation codes rely
+on efficient implementations of numerical methods.
+
+Classical numerical methods for the RTE are often based on Monte Carlo, which
+samples the paths of many random particles
+\cite{campbellMonteCarloMethod1967, villefranqueFunctionalizedMonteCarlo2023,
+iwabuchiEfficientMonteCarlo2006}. They are considered very accurate and are
+implemented in many well-known radiative transfer simulation codes like
+\texttt{ARTS} \cite{buehlerAtmosphericRadiativeTransfer2025a} or
+\texttt{libRadtran} \cite{emdeLibRadtranSoftwarePackage2016}. Another widely used approach is the discrete ordinates ($S_N$) method, which
+approximates the RTE by replacing the continuous angular directions with a
+finite set of discrete directions and quadrature weights
+\cite{chandrasekharRadiativeTransfer1960,
+trueloveThreedimensionalRadiationAbsorbingemittingscattering1988}. A
+well-known implementation, DISORT, was introduced by Stamnes et al.\ in 1988
+\cite{stamnesNumericallyStableAlgorithm1988} and is used, for example, in the
+\texttt{MODTRAN} software package \cite{berkMODTRAN6MajorUpgrade2014a}.
+
+All of this aforementioned methods become expensive for high-dimensional problems, since the solution depends on time, space and direction. 
+To mediate this ``Curse of Dimensionality`` the dynamical low-rank (DLR) approximation \cite{kochDynamicalLowRankApproximation2007,einkemmerReviewLowrankMethods2024} reduces the cost 
+by representing the solution through a small number of time-dependent basis functions in space and angular dimensions. 
+
+\newpage
+
+
+
+\section{Methodology}
+\label{sec:methodology}
+
+\subsection{The Radiative Transfer Equation}
+\label{sec:Radiative-Transfer Equation}
+
+The radiative transfer equation (RTE) describes how radiation propagates through
+a material and interacts with it by scattering, absorption and emission. From a
+mathematical perspective, it is a partial integro-differential equation, since it
+contains derivatives in time and space as well as an integral over all directions,
+which is introduced by scattering. The unknown is the distribution function $f$,
+which describes the density of particles at time $t$ and position $\mathbf{x}$
+that travel in direction $\boldsymbol{\Omega}$. In full generality, $f$ depends on
+three spatial and two angular variables in addition to time, which makes a direct
+discretization very expensive in both memory and computing time. In this thesis,
+we therefore consider two reduced models, one with one spatial and one angular
+dimension (1x1d) and one with two spatial and one angular dimension (2x1d).
+
+\subsubsection{The 1x1d model}
+
+In the 1x1d case, the solution depends on the position $x \in [0,1]$ and on
+$\mu \in [-1,1]$, the cosine of the angle between the direction of travel and the
+$x$-axis. Following
+\cite{brunnerAlgorithmicImplementationAspects2025,einkemmerAsymptoticPreservingEnergyStable2024},
+we consider
+\begin{equation}
+  \partial_t f(t,x,\mu) + \frac{1}{\varepsilon}\,\mu\,\partial_x f(t,x,\mu)
+  = \frac{\sigma(x)}{\varepsilon^2}
+    \left( \frac{1}{2}\rho(t,x) - f(t,x,\mu) \right),
+  \label{eq:rte-1x1d}
+\end{equation}
+where $f: \mathbb{R}_{\geq 0} \times [0,1] \times [-1,1] \to \mathbb{R}_{\geq 0}$
+is the distribution function, $\sigma(x)$ the scattering cross section, which we
+set to $\sigma(x) = 1$ in the 1x1d case, and
+\begin{equation}
+  \rho(t,x) = \int_{-1}^{1} f(t,x,\mu)\,\mathrm{d}\mu
+  \label{eq:rho-1x1d}
+\end{equation}
+the density. Here, $\mu\,\partial_x f$ describes transport, to the right for $\mu > 0$ and to
+the left for $\mu < 0$, while the right-hand side models isotropic scattering,
+which drives $f$ towards its angular average $\frac{1}{2}\rho$. The parameter
+$\varepsilon > 0$ relates the mean free path, i.e.\ the average distance a
+particle travels between two collisions, to the domain size. For large
+$\varepsilon$ transport dominates, whereas for small $\varepsilon$ scattering
+dominates and $f$ approaches $\frac{1}{2}\rho$. 
+
+\subsubsection{The 2x1d model}
+
+In the 2x1d case, the solution depends on the position $(x,y) \in [0,1]^2$ and on
+the angle $\varphi \in [0,2\pi)$, which determines the direction of travel
+$\boldsymbol{\Omega} = (\cos\varphi, \sin\varphi)$.
+We follow \cite{brunnerDomainDecompositionDynamical2027,brunnerFormsApproximateRadiation2002} with the equation
+\begin{equation}
+  \begin{aligned}
+    \partial_t f(t,x,y,\varphi)
+    &+ c_{\mathrm{adv}}\,\boldsymbol{\Omega} \cdot \nabla_{x,y} f(t,x,y,\varphi) \\
+    &= \frac{c_s(x,y)}{2\pi}\,\rho(t,x,y)
+      - c_t(x,y)\, f(t,x,y,\varphi) + Q(x,y),
+  \end{aligned}
+\end{equation}
+where $f: \mathbb{R}_{\geq 0} \times [0,1]^2 \times [0,2\pi) \to \mathbb{R}_{\geq 0}$
+is the distribution function and
+\begin{equation}
+  \rho(t,x,y) = \int_{0}^{2\pi} f(t,x,y,\varphi)\,\mathrm{d}\varphi
+  \label{eq:rho-2x1d}
+\end{equation}
+the density. The coefficient $c_{\mathrm{adv}}$ is the advection speed, which we set to one.
+The material enters through the scattering coefficient $c_s$ and the total
+coefficient $c_t = c_a + c_s$, which also accounts for absorption with
+coefficient $c_a$, while $Q$ describes an external source. In contrast to the
+1x1d case, $c_s$, $c_t$ and $Q$ may vary in space, allowing us to describe domains
+composed of different materials.
+
+
+\subsection{Dynamic low-rank approximation}
+\label{sec:Dynamic low-rank approximation}
+
+
+
+\newpage
+
+\section{Results and Discussion}
+\label{sec:results}
+
+
+\newpage
+
+\section{Conclusion and Outlook}
+\label{sec:conclusion}
+
+
+\newpage
+
+\section{Appendix}
+\label{sec:appendix}
+
+
+\printbibliography
+\end{document}
