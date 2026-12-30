@@ -505,14 +505,13 @@ and $M$.
 The evolution equations for $U$, $S$ and $V$ in Eq.~\eqref{eq:lowrank} are
 obtained by projecting $F(f)$ onto the tangent space of the low-rank manifold at
 the current position \cite{kochDynamicalLowRankApproximation2007}. The projector
-splitting integrator (PSI) splits this projection into three parts
-\cite{lubichProjectorsplittingIntegratorDynamical2013}. Its main advantage is its
-robustness, even if $S$ has small singular values
+splitting integrator (PSI) splits this projection into three parts, which are
+integrated one after another
+\cite{lubichProjectorsplittingIntegratorDynamical2013}. Its main advantage is
+that it remains robust if $S$ has small singular values
 \cite{cerutiUnconventionalRobustIntegrator2022,
-brunnerDomainDecompositionDynamical2027}. Figure~\ref{fig:psi} shows the basic
-procedure, in which the low-rank factors are updated one after another to advance
-the system to the next time step.
-
+brunnerDomainDecompositionDynamical2027}. Figure~\ref{fig:psi} shows the three
+resulting steps, which together advance the low-rank factors by one time step.
 
 \begin{figure}[htb]
   \centering
@@ -537,7 +536,7 @@ the system to the next time step.
     \node at (5.7,-0.3) {$S$};
     \draw[fixed] (6.2,0) rectangle (8.1,-0.6);
     \node at (7.15,-0.3) {$(V^n)^T$};
-    \draw[flow] (8.4,-1) -- node[above] {$L = V^n S^T$} (10.3,-1);
+    \draw[flow] (8.4,-1) -- node[above] {$L = V^n \tilde{S}^T$} (10.3,-1);
     % L-step
     \node at (11.95,0.45) {\textbf{L-step}};
     \draw[fixed] (10.6,0) rectangle (11.2,-2);
@@ -547,32 +546,61 @@ the system to the next time step.
     \draw[flow] (12.35,-0.75) -- node[right] {QR} (12.35,-1.5);
     \node at (12.45,-1.8) {$S^{n+1},\, V^{n+1}$};
   \end{tikzpicture}
-  \caption{One time step of the PSI integrator in matrix form. The factor that is evolves in each step is 
-  hilighed in blue, the factors that are kept fixed in grey.}
+  \caption{One time step of the PSI in matrix form. The factor that is evolved in
+    each step is highlighted in blue, the factors that are kept fixed are shown
+    in grey.}
   \label{fig:psi}
 \end{figure}
 
-Let now $f^n = \sum_{i,j} U_i^n S_{ij}^n V_j^n$ be the approximation at time $t_n$, where all sums run from $1$ to $r$. The approximation at $t_{n+1} = t_n + \Delta t$ is then computed as follows:
-
+Let $f^n = \sum_{i,j} U_i^n S_{ij}^n V_j^n$ be the approximation at time $t_n$,
+where all sums run from $1$ to $r$. The approximation at
+$t_{n+1} = t_n + \Delta t$ is computed in three steps.
 \begin{enumerate}
-	\item \textbf{K-Step:} Here the angular basis $V^n$ is kept fixed and the other two factors are combined into $K_j = \sum_i = U_i S_{ij}$, we solve 
-	\begin{equation}
+  \item \textbf{K-step.} The angular basis $V^n$ is kept fixed, and the other two
+    factors are combined into $K_j = \sum_{i} U_i S_{ij}$. We solve
+    \begin{equation}
       \partial_t K_j = \Big\langle V_j^n,
         F\Big( \sum_{k} K_k V_k^n \Big) \Big\rangle_\omega,
       \qquad K_j(t_n) = \sum_{i} U_i^n S_{ij}^n,
       \label{eq:psi-k}
     \end{equation}
-	up to $t_{n+1}$. A QR decomposition $K_j(t_{n+1}) = \sum_{i} U_i^{n+1} \hat{S}_{ij}$ then gives the new spatial basis $U^{n+1}$ and the coefficients $\hat{S}$.
-	\item \textbf{S-Step:} This involves keeping both bases fixed, and changing the coefficients according to 
-	 \begin{equation}
+    up to $t_{n+1}$. A QR decomposition
+    $K_j(t_{n+1}) = \sum_{i} U_i^{n+1} \hat{S}_{ij}$ gives the new orthonormal
+    spatial basis $U^{n+1}$ and the coefficients $\hat{S}$.
+  \item \textbf{S-step.} Both bases $U^{n+1}$ and $V^n$ are kept fixed, and the
+    coefficients are evolved up to $t_{n+1}$ according to
+    \begin{equation}
       \partial_t S_{ij} = -\Big\langle U_i^{n+1} V_j^n,
         F\Big( \sum_{k,l} U_l^{n+1} S_{lk} V_k^n \Big)
         \Big\rangle_{\mathbf{x},\omega},
       \qquad S_{ij}(t_n) = \hat{S}_{ij} .
       \label{eq:psi-s}
     \end{equation}
-
+    The result is denoted by $\tilde{S} = S(t_{n+1})$.
+  \item \textbf{L-step.} The spatial basis $U^{n+1}$ is kept fixed, and the other
+    two factors are combined into $L_i = \sum_{j} S_{ij} V_j$. We solve
+    \begin{equation}
+      \partial_t L_i = \Big\langle U_i^{n+1},
+        F\Big( \sum_{l} U_l^{n+1} L_l \Big) \Big\rangle_{\mathbf{x}},
+      \qquad L_i(t_n) = \sum_{j} \tilde{S}_{ij} V_j^n,
+      \label{eq:psi-l}
+    \end{equation}
+    up to $t_{n+1}$. A second QR decomposition
+    $L_i(t_{n+1}) = \sum_{j} S_{ij}^{n+1} V_j^{n+1}$ gives the new orthonormal
+    angular basis $V^{n+1}$ and the coefficients $S^{n+1}$.
 \end{enumerate}
+The approximation at time $t_{n+1}$ is then
+$f^{n+1} = \sum_{i,j} U_i^{n+1} S_{ij}^{n+1} V_j^{n+1}$.
+
+\newpage
+
+Inserting \eqref{eq:rte-common} into \eqref{eq:psi-k}--\eqref{eq:psi-l} gives the
+evolution equations for the two models. A detailed derivation can be found in
+\cite{brunnerAlgorithmicImplementationAspects2025} for the 1x1d model and in
+\cite{brunnerDomainDecompositionDynamical2027} for the 2x1d model. While a single
+PSI step treats the whole right-hand side of \eqref{eq:rte-common} in the 1x1d
+case, the 2x1d model uses separate PSI steps for the transport in $x$, the
+transport in $y$ and the remaining terms.
 
 
 
@@ -653,12 +681,32 @@ processes, here $p = 4$, can be started via
 \end{center}
 
 
+\subsection{Measurement of Parallel Performance}
 
+In order to evaluate the performance of the parallelization, we need quantities that describe how fast the programm is,
+how well it scales with the number of processes, and why it deviates from ideal scaling. Based on several authors \cite{karpMeasuringParallelProcessor1990,crowlHowMeasurePresent1994} these are introduced in the following.
+
+\textbf{Run time}
+
+\paragraph*{Run time}
+The basic quantity is the wall-clock time $T_p$ per time step on $p$ processes. Since a
+simulation is only finished when all its processes are done, $T_p$ is determined by the
+slowest process. We consider the time per step instead of the total run time, as the
+step size $\Delta t$ is coupled to the grid size $\Delta x$ by the CFL condition, and
+total run times on different grids are therefore not directly comparable. To also
+estimate how much time is lost to communication and waiting, we analyze the ratio
+$\overline{W} / T_p$, where $\overline{W}$ is the computing time per time step, averaged
+over all processes.
 
 
 \newpage
 
 \section{Results and Discussion}
+
+\subsection{Computational Details}
+
+
+
 \label{sec:results}
 
 

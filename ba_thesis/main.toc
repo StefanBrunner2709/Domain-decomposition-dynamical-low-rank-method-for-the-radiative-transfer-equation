@@ -9,9 +9,11 @@
 \contentsline {subsubsection}{\numberline {2.2.1}Common form of both models}{3}{subsubsection.2.2.1}%
 \contentsline {subsubsection}{\numberline {2.2.2}Low-rank approximation}{3}{subsubsection.2.2.2}%
 \contentsline {subsubsection}{\numberline {2.2.3}Projector splitting integrator (PSI)}{4}{subsubsection.2.2.3}%
-\contentsline {subsection}{\numberline {2.3}Domain Decomposition}{4}{subsection.2.3}%
-\contentsline {subsection}{\numberline {2.4}Parallelisation with MPI}{4}{subsection.2.4}%
-\contentsline {subsubsection}{\numberline {2.4.1}Basics of Message Passing and Open MPI}{4}{subsubsection.2.4.1}%
-\contentsline {section}{\numberline {3}Results and Discussion}{6}{section.3}%
-\contentsline {section}{\numberline {4}Conclusion and Outlook}{7}{section.4}%
-\contentsline {section}{\numberline {5}Appendix}{8}{section.5}%
+\contentsline {subsection}{\numberline {2.3}Domain Decomposition}{5}{subsection.2.3}%
+\contentsline {subsection}{\numberline {2.4}Parallelisation with MPI}{5}{subsection.2.4}%
+\contentsline {subsubsection}{\numberline {2.4.1}Basics of Message Passing and Open MPI}{5}{subsubsection.2.4.1}%
+\contentsline {subsection}{\numberline {2.5}Measurement of Parallel Performance}{6}{subsection.2.5}%
+\contentsline {section}{\numberline {3}Results and Discussion}{7}{section.3}%
+\contentsline {subsection}{\numberline {3.1}Computational Details}{7}{subsection.3.1}%
+\contentsline {section}{\numberline {4}Conclusion and Outlook}{8}{section.4}%
+\contentsline {section}{\numberline {5}Appendix}{9}{section.5}%

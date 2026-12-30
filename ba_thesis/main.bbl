@@ -2025,8 +2025,8 @@
       \strng{authorbibnamehash}{89c468507ee1cda64dddb8e970a511e0}
       \strng{authornamehash}{89c468507ee1cda64dddb8e970a511e0}
       \strng{authorfullhash}{89c468507ee1cda64dddb8e970a511e0}
-      \field{sortinit}{2}
-      \field{sortinithash}{ed39bb39cf854d5250e95b1c1f94f4ed}
+      \field{sortinit}{3}
+      \field{sortinithash}{a37a8ef248a93c322189792c34fc68c9}
       \field{labelnamesource}{author}
       \field{labeltitlesource}{shorttitle}
       \field{abstract}{Unleash the Full Power of Python to Run Faster Code, Scale Smarter, and Compute Without Limits.Key Features● Get a free one-month digital subscription to www.avaskillshelf.com● Master end-to-end Python parallelism from multithreading and multiprocessing to distributed computing on GPUs, clusters, and the cloud.● Accelerate real-world workloads using cutting-edge frameworks like Ray, Dask, PyTorch, Spark, Modin, Joblib, and CUDA.● Deploy high-performance pipelines at scale with Kubernetes, serverless computing, FPGAs, and emerging quantum acceleration techniques.Book DescriptionPython is the backbone for data science, AI, and cloud computing and the demand for speed and scalability has never been higher. That’s why mastering parallel and high-performance programming is essential to transform Python into a tool that meets modern performance demands.Building on the success of the first edition,~Parallel and High Performance Programming with Python (2nd Edition)~expands and modernizes the original work, adding new frameworks, deployment patterns, and acceleration techniques for next-generation computing.You’ll begin by mastering the core concepts of parallelism, threading, and multiprocessing, then move into asynchronous programming for responsive and efficient workloads. The book guides you through distributed Python across clusters, followed by deep dives into GPU acceleration using CUDA and PyTorch. You’ll explore real-world applications in data science and artificial intelligence, and learn how to scale pipelines seamlessly with Ray, Modin, and Spark.Advanced chapters introduce Joblib optimization, Kubernetes, and serverless scaling for cloud-native workloads, and cutting-edge topics such as FPGA acceleration and quantum computing, giving you a future-ready performance toolkit. Packed with hands-on examples, benchmarks, and deployment-ready best practices, this second edition helps you turn everyday Python into a high-performance, production-grade system.What you will learn● Design and optimize high-performance Python applications using parallelism, concurrency, and async patterns.● Profile, diagnose, and eliminate CPU, I/O, and memory bottlenecks for real-world workloads.● Accelerate compute-intensive tasks using CUDA kernels, PyTorch tensors, NumPy vectorization, and GPU-enabled deep learning workflows.● Build and scale distributed systems seamlessly with Dask, Ray, Apache Spark, and Modin for massive data processing.● Deploy and orchestrate compute pipelines on Kubernetes, AWS Lambda, and Azure Functions for cost-efficient scalability.● Integrate advanced acceleration technologies like Joblib, FPGA workflows, and quantum simulation frameworks to stay ahead of the curve.Who is This Book For?This book is tailored for data scientists, machine learning engineers, Python developers, and backend programmers who need to boost performance and scalability in their applications. It also serves data and cloud engineers, DevOps/MLOps professionals, HPC specialists, and distributed systems developers building high-throughput pipelines. Technical architects, research engineers, and quantitative analysts will find advanced design patterns to optimize workloads across CPUs, GPUs, clusters, FPGAs, and serverless or quantum environments.Table of Contents1. Introduction to Parallel Programming2. Parallel Programming with Threads3. Parallel Programming with Processes4. Asynchronous Programming5. Distributed Python6. GPU Programming with Python7. Parallel Computing Applications8. Parallel Computing for Data Science9. Parallel Computing for Artificial Intelligence10. Future of Parallel Programming11. Modern Frameworks for Parallelism and Distribution: Ray and Modin12. PySpark13. Joblib14. Parallelization on Cloud and Serverless Systems15. Parallel Programming with FPGAs16. Introduction to Quantum Computing and Quantum Architectures~~~~~~~Index}
@@ -2065,8 +2065,8 @@
       \strng{authorbibnamehash}{e951354a6122378d168fa0e474adee3d}
       \strng{authornamehash}{e951354a6122378d168fa0e474adee3d}
       \strng{authorfullhash}{e951354a6122378d168fa0e474adee3d}
-      \field{sortinit}{2}
-      \field{sortinithash}{ed39bb39cf854d5250e95b1c1f94f4ed}
+      \field{sortinit}{3}
+      \field{sortinithash}{a37a8ef248a93c322189792c34fc68c9}
       \field{labelnamesource}{author}
       \field{labeltitlesource}{title}
       \field{isbn}{978-1-387-40028-7}
@@ -2095,8 +2095,8 @@
       \strng{authorbibnamehash}{8f5cf31bd93743a8ea5093c586cacf29}
       \strng{authornamehash}{8f5cf31bd93743a8ea5093c586cacf29}
       \strng{authorfullhash}{8f5cf31bd93743a8ea5093c586cacf29}
-      \field{sortinit}{2}
-      \field{sortinithash}{ed39bb39cf854d5250e95b1c1f94f4ed}
+      \field{sortinit}{3}
+      \field{sortinithash}{a37a8ef248a93c322189792c34fc68c9}
       \field{labelnamesource}{author}
       \field{labeltitlesource}{shorttitle}
       \field{edition}{3rd edition}
@@ -2154,8 +2154,8 @@
       \strng{editorbibnamehash}{9b291a41bbcc13ccb393b499c0470530}
       \strng{editornamehash}{6942d9e7955a0763c1a3cdf66a2bef68}
       \strng{editorfullhash}{9b291a41bbcc13ccb393b499c0470530}
-      \field{sortinit}{2}
-      \field{sortinithash}{ed39bb39cf854d5250e95b1c1f94f4ed}
+      \field{sortinit}{3}
+      \field{sortinithash}{a37a8ef248a93c322189792c34fc68c9}
       \field{labelnamesource}{author}
       \field{labeltitlesource}{shorttitle}
       \field{abstract}{MPI (Message-Passing Inteface) has been developed over the last two years as a standard message-passing interface specification. This paper summarizes what MPI is, describes recent activities, particularly MPI implementation activities, and supplies sources for further information about MPI.}
@@ -2279,6 +2279,106 @@
       \field{year}{2004}
       \field{pages}{97\bibrangedash 104}
       \range{pages}{8}
+    \endentry
+    \entry{karpMeasuringParallelProcessor1990}{article}{}
+      \name{author}{2}{}{%
+        {{hash=9a033419cb18643c341ded86ec43f60f}{%
+           family={Karp},
+           familyi={K\bibinitperiod},
+           given={Alan\bibnamedelima H.},
+           giveni={A\bibinitperiod\bibinitdelim H\bibinitperiod}}}%
+        {{hash=c0db84f6a03b71f0c431b3cb48b46c5a}{%
+           family={Flatt},
+           familyi={F\bibinitperiod},
+           given={Horace\bibnamedelima P.},
+           giveni={H\bibinitperiod\bibinitdelim P\bibinitperiod}}}%
+      }
+      \strng{namehash}{d31bb7b12680caf8d3dd7fe1f9aa8a99}
+      \strng{fullhash}{d31bb7b12680caf8d3dd7fe1f9aa8a99}
+      \strng{bibnamehash}{d31bb7b12680caf8d3dd7fe1f9aa8a99}
+      \strng{authorbibnamehash}{d31bb7b12680caf8d3dd7fe1f9aa8a99}
+      \strng{authornamehash}{d31bb7b12680caf8d3dd7fe1f9aa8a99}
+      \strng{authorfullhash}{d31bb7b12680caf8d3dd7fe1f9aa8a99}
+      \field{sortinit}{3}
+      \field{sortinithash}{a37a8ef248a93c322189792c34fc68c9}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{abstract}{Many metrics are used for measuring the performance of a parallel algorithm running on a parallel processor. This article introduces a new metric that has some advantages over the others. Its use is illustrated with data from the Linpack benchmark report and the winners of the Gordon Bell Award.}
+      \field{issn}{0001-0782, 1557-7317}
+      \field{journaltitle}{Communications of the ACM}
+      \field{langid}{english}
+      \field{month}{5}
+      \field{number}{5}
+      \field{shortjournal}{Commun. ACM}
+      \field{title}{Measuring Parallel Processor Performance}
+      \field{urlday}{30}
+      \field{urlmonth}{12}
+      \field{urlyear}{2026}
+      \field{volume}{33}
+      \field{year}{1990}
+      \field{dateera}{ce}
+      \field{urldateera}{ce}
+      \field{pages}{539\bibrangedash 543}
+      \range{pages}{5}
+      \verb{doi}
+      \verb 10.1145/78607.78614
+      \endverb
+      \verb{file}
+      \verb /Users/lukas/Zotero/storage/KXSZSA7E/Karp und Flatt - 1990 - Measuring parallel processor performance.pdf
+      \endverb
+      \verb{urlraw}
+      \verb https://dl.acm.org/doi/10.1145/78607.78614
+      \endverb
+      \verb{url}
+      \verb https://dl.acm.org/doi/10.1145/78607.78614
+      \endverb
+    \endentry
+    \entry{crowlHowMeasurePresent1994}{article}{}
+      \name{author}{1}{}{%
+        {{hash=090c6d9208e8a86c6268dea6308f5209}{%
+           family={Crowl},
+           familyi={C\bibinitperiod},
+           given={L.A.},
+           giveni={L\bibinitperiod}}}%
+      }
+      \strng{namehash}{090c6d9208e8a86c6268dea6308f5209}
+      \strng{fullhash}{090c6d9208e8a86c6268dea6308f5209}
+      \strng{bibnamehash}{090c6d9208e8a86c6268dea6308f5209}
+      \strng{authorbibnamehash}{090c6d9208e8a86c6268dea6308f5209}
+      \strng{authornamehash}{090c6d9208e8a86c6268dea6308f5209}
+      \strng{authorfullhash}{090c6d9208e8a86c6268dea6308f5209}
+      \field{sortinit}{3}
+      \field{sortinithash}{a37a8ef248a93c322189792c34fc68c9}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{abstract}{Presentations of parallel performance can be easily and unintentionally distorted. Following some simple guidelines for measuring, presenting and comparing performance can greatly improve your presentation's accuracy and effectiveness.{$<>$}}
+      \field{issn}{1558-1861}
+      \field{journaltitle}{IEEE Parallel \& Distributed Technology: Systems \& Applications}
+      \field{number}{1}
+      \field{shortjournal}{IEEE Parallel Distrib. Technol. Syst. Appl.}
+      \field{title}{How to Measure, Present, and Compare Parallel Performance}
+      \field{urlday}{30}
+      \field{urlmonth}{12}
+      \field{urlyear}{2026}
+      \field{volume}{2}
+      \field{year}{1994}
+      \field{dateera}{ce}
+      \field{urldateera}{ce}
+      \field{pages}{9\bibrangedash 25}
+      \range{pages}{17}
+      \verb{doi}
+      \verb 10.1109/88.281869
+      \endverb
+      \verb{file}
+      \verb /Users/lukas/Zotero/storage/L6FXVHL4/Crowl - 1994 - How to measure, present, and compare parallel performance.pdf
+      \endverb
+      \verb{urlraw}
+      \verb https://ieeexplore.ieee.org/document/281869/
+      \endverb
+      \verb{url}
+      \verb https://ieeexplore.ieee.org/document/281869/
+      \endverb
+      \keyw{Computational efficiency,Data visualization,Distortion measurement,Extraterrestrial measurements,Guidelines,Parallel processing,Publishing,Springs,Time measurement,Velocity measurement}
     \endentry
   \enddatalist
 \endrefsection

@@ -130,6 +130,16 @@
 \@writefile{toc}{\contentsline {subsubsection}{\numberline {2.2.2}Low-rank approximation}{3}{subsubsection.2.2.2}\protected@file@percent }
 \newlabel{eq:lowrank}{{2.2.2}{3}{Low-rank approximation}{equation.2.2.2}{}}
 \newlabel{eq:lowrank-matrix}{{2.2.3}{3}{Low-rank approximation}{equation.2.2.3}{}}
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {2.2.3}Projector splitting integrator (PSI)}{4}{subsubsection.2.2.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces One time step of the PSI in matrix form. The factor that is evolved in each step is highlighted in blue, the factors that are kept fixed are shown in grey.\relax }}{4}{figure.caption.2}\protected@file@percent }
+\newlabel{fig:psi}{{1}{4}{One time step of the PSI in matrix form. The factor that is evolved in each step is highlighted in blue, the factors that are kept fixed are shown in grey.\relax }{figure.caption.2}{}}
+\newlabel{eq:psi-k}{{2.2.4}{4}{Projector splitting integrator (PSI)}{equation.2.2.4}{}}
+\newlabel{eq:psi-s}{{2.2.5}{4}{Projector splitting integrator (PSI)}{equation.2.2.5}{}}
+\newlabel{eq:psi-l}{{2.2.6}{4}{Projector splitting integrator (PSI)}{equation.2.2.6}{}}
+\abx@aux@cite{brunnerAlgorithmicImplementationAspects2025}
+\abx@aux@segm{0}{0}{brunnerAlgorithmicImplementationAspects2025}
+\abx@aux@cite{brunnerDomainDecompositionDynamical2027}
+\abx@aux@segm{0}{0}{brunnerDomainDecompositionDynamical2027}
 \abx@aux@cite{rogowskiMpi4pyfuturesMPIBasedAsynchronous2023}
 \abx@aux@segm{0}{0}{rogowskiMpi4pyfuturesMPIBasedAsynchronous2023}
 \abx@aux@cite{dalcinMPIPython2005}
@@ -140,28 +150,29 @@
 \abx@aux@segm{0}{0}{eijkhoutPARALLELPROGRAMMINGMPI2017}
 \abx@aux@cite{eijkhoutArtHighPerformance2022a}
 \abx@aux@segm{0}{0}{eijkhoutArtHighPerformance2022a}
-\@writefile{toc}{\contentsline {subsubsection}{\numberline {2.2.3}Projector splitting integrator (PSI)}{4}{subsubsection.2.2.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces One time step of the PSI integrator in matrix form. The factor that is evolves in each step is hilighed in blue, the factors that are kept fixed in grey.\relax }}{4}{figure.caption.2}\protected@file@percent }
-\newlabel{fig:psi}{{1}{4}{One time step of the PSI integrator in matrix form. The factor that is evolves in each step is hilighed in blue, the factors that are kept fixed in grey.\relax }{figure.caption.2}{}}
-\newlabel{eq:psi-k}{{2.2.4}{4}{Projector splitting integrator (PSI)}{equation.2.2.4}{}}
-\newlabel{eq:psi-s}{{2.2.5}{4}{Projector splitting integrator (PSI)}{equation.2.2.5}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Domain Decomposition}{4}{subsection.2.3}\protected@file@percent }
-\newlabel{sec:domain-decomposition}{{2.3}{4}{Domain Decomposition}{subsection.2.3}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.4}Parallelisation with MPI}{4}{subsection.2.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsubsection}{\numberline {2.4.1}Basics of Message Passing and Open MPI}{4}{subsubsection.2.4.1}\protected@file@percent }
 \abx@aux@cite{luskMPIMessagePassingInterface1995}
 \abx@aux@segm{0}{0}{luskMPIMessagePassingInterface1995}
 \abx@aux@cite{gabriel04:_open_mpi}
 \abx@aux@segm{0}{0}{gabriel04:_open_mpi}
+\abx@aux@cite{karpMeasuringParallelProcessor1990}
+\abx@aux@segm{0}{0}{karpMeasuringParallelProcessor1990}
+\abx@aux@cite{crowlHowMeasurePresent1994}
+\abx@aux@segm{0}{0}{crowlHowMeasurePresent1994}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Domain Decomposition}{5}{subsection.2.3}\protected@file@percent }
+\newlabel{sec:domain-decomposition}{{2.3}{5}{Domain Decomposition}{subsection.2.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.4}Parallelisation with MPI}{5}{subsection.2.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {2.4.1}Basics of Message Passing and Open MPI}{5}{subsubsection.2.4.1}\protected@file@percent }
 \@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Organization of memory in parallel computers. (a) All processing units access one common memory. (b) Every process, here one per CPU, has its own memory, and data is exchanged as messages over a network.\relax }}{5}{figure.caption.3}\protected@file@percent }
 \newlabel{fig:memory-models}{{2}{5}{Organization of memory in parallel computers. (a) All processing units access one common memory. (b) Every process, here one per CPU, has its own memory, and data is exchanged as messages over a network.\relax }{figure.caption.3}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {3}Results and Discussion}{6}{section.3}\protected@file@percent }
-\newlabel{sec:results}{{3}{6}{Results and Discussion}{section.3}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {4}Conclusion and Outlook}{7}{section.4}\protected@file@percent }
-\newlabel{sec:conclusion}{{4}{7}{Conclusion and Outlook}{section.4}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {5}Appendix}{8}{section.5}\protected@file@percent }
-\newlabel{sec:appendix}{{5}{8}{Appendix}{section.5}{}}
-\abx@aux@read@bbl@mdfivesum{1E4C2057965E8D16E1A50A8AF03AC6E8}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.5}Measurement of Parallel Performance}{6}{subsection.2.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Results and Discussion}{7}{section.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Computational Details}{7}{subsection.3.1}\protected@file@percent }
+\newlabel{sec:results}{{3.1}{7}{Computational Details}{subsection.3.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4}Conclusion and Outlook}{8}{section.4}\protected@file@percent }
+\newlabel{sec:conclusion}{{4}{8}{Conclusion and Outlook}{section.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5}Appendix}{9}{section.5}\protected@file@percent }
+\newlabel{sec:appendix}{{5}{9}{Appendix}{section.5}{}}
+\abx@aux@read@bbl@mdfivesum{8B38B4ED96DDDEA75F6C7361DAF38BDB}
 \abx@aux@refcontextdefaultsdone
 \abx@aux@defaultrefcontext{0}{zillFirstCourseDifferential2005}{none/global//global/global}
 \abx@aux@defaultrefcontext{0}{strogatzNonlinearDynamicsChaos2018}{none/global//global/global}
@@ -205,4 +216,6 @@
 \abx@aux@defaultrefcontext{0}{eijkhoutArtHighPerformance2022a}{none/global//global/global}
 \abx@aux@defaultrefcontext{0}{luskMPIMessagePassingInterface1995}{none/global//global/global}
 \abx@aux@defaultrefcontext{0}{gabriel04:_open_mpi}{none/global//global/global}
-\gdef \@abspage@last{17}
+\abx@aux@defaultrefcontext{0}{karpMeasuringParallelProcessor1990}{none/global//global/global}
+\abx@aux@defaultrefcontext{0}{crowlHowMeasurePresent1994}{none/global//global/global}
+\gdef \@abspage@last{18}
