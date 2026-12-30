@@ -1313,6 +1313,233 @@
       \endverb
       \keyw{Computational Physics (physics.comp-ph),FOS: Mathematics,FOS: Physical sciences,Numerical Analysis (math.NA),Plasma Physics (physics.plasm-ph)}
     \endentry
+    \entry{pengLowrankMethodTwodimensional2020}{article}{}
+      \name{author}{3}{}{%
+        {{hash=e2b1d691ee78254fbe9ccb46cdab2bec}{%
+           family={Peng},
+           familyi={P\bibinitperiod},
+           given={Zhuogang},
+           giveni={Z\bibinitperiod}}}%
+        {{hash=65efdd674201479770f582fcb7fc7e7a}{%
+           family={McClarren},
+           familyi={M\bibinitperiod},
+           given={Ryan},
+           giveni={R\bibinitperiod}}}%
+        {{hash=2a1a89b83b6ff9bd65af5f198c2f1d70}{%
+           family={Frank},
+           familyi={F\bibinitperiod},
+           given={Martin},
+           giveni={M\bibinitperiod}}}%
+      }
+      \strng{namehash}{c0e6b09cc61ac2ccc34ed9b0bd0cc464}
+      \strng{fullhash}{2249661c499af5b554c8caa257eae7f8}
+      \strng{bibnamehash}{2249661c499af5b554c8caa257eae7f8}
+      \strng{authorbibnamehash}{2249661c499af5b554c8caa257eae7f8}
+      \strng{authornamehash}{c0e6b09cc61ac2ccc34ed9b0bd0cc464}
+      \strng{authorfullhash}{2249661c499af5b554c8caa257eae7f8}
+      \field{sortinit}{1}
+      \field{sortinithash}{50c6687d7fc80f50136d75228e3c59ba}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{abstract}{The low-rank approximation is a complexity reduction technique to approximate a tensor or a matrix with a reduced rank, which has been applied to the simulation of high dimensional problems to reduce the memory required and computational cost. In this work, a dynamical low-rank approximation method is developed for the time-dependent radiation transport equation in 1-D and 2-D Cartesian geometries. Using a finite volume discretization in space and a spherical harmonics basis in angle, we construct a system that evolves on a low-rank manifold via an operator splitting approach. Numerical results on five test problems demonstrate that the low-rank solution requires less memory than solving the full rank equations with the same accuracy. It is furthermore shown that the low-rank algorithm can obtain high-fidelity results at a moderate extra cost by increasing the number of basis functions while keeping the rank fixed.}
+      \field{eprintclass}{physics.comp-ph}
+      \field{eprinttype}{arXiv}
+      \field{issn}{00219991}
+      \field{journaltitle}{Journal of Computational Physics}
+      \field{month}{11}
+      \field{shortjournal}{J. Comput. Phys.}
+      \field{title}{A Low-Rank Method for Two-Dimensional Time-Dependent Radiation Transport Calculations}
+      \field{urlday}{29}
+      \field{urlmonth}{12}
+      \field{urlyear}{2026}
+      \field{volume}{421}
+      \field{year}{2020}
+      \field{dateera}{ce}
+      \field{urldateera}{ce}
+      \field{pages}{109735}
+      \range{pages}{1}
+      \verb{doi}
+      \verb 10.1016/j.jcp.2020.109735
+      \endverb
+      \verb{eprint}
+      \verb 1912.07522
+      \endverb
+      \verb{file}
+      \verb /Users/lukas/Zotero/storage/BDF357SY/Peng et al. - 2020 - A low-rank method for two-dimensional time-dependent radiation transport calculations.pdf;/Users/lukas/Zotero/storage/R7P7JUKS/1912.html
+      \endverb
+      \verb{urlraw}
+      \verb http://arxiv.org/abs/1912.07522
+      \endverb
+      \verb{url}
+      \verb http://arxiv.org/abs/1912.07522
+      \endverb
+      \keyw{Physics - Computational Physics}
+    \endentry
+    \entry{cerutiRankadaptiveRobustIntegrator2021}{online}{}
+      \name{author}{3}{}{%
+        {{hash=fcce2fa8a69163ad9b20adedce342882}{%
+           family={Ceruti},
+           familyi={C\bibinitperiod},
+           given={Gianluca},
+           giveni={G\bibinitperiod}}}%
+        {{hash=1a350524aba16bfbe72fcf199b2e8908}{%
+           family={Kusch},
+           familyi={K\bibinitperiod},
+           given={Jonas},
+           giveni={J\bibinitperiod}}}%
+        {{hash=9a61cdcbc8a5b325ba3aa8e80f7d1900}{%
+           family={Lubich},
+           familyi={L\bibinitperiod},
+           given={Christian},
+           giveni={C\bibinitperiod}}}%
+      }
+      \strng{namehash}{1046d34f9a348d5f553e9ee9df707c43}
+      \strng{fullhash}{b23f5eb8c50de2630a11cae5ff35458a}
+      \strng{bibnamehash}{b23f5eb8c50de2630a11cae5ff35458a}
+      \strng{authorbibnamehash}{b23f5eb8c50de2630a11cae5ff35458a}
+      \strng{authornamehash}{1046d34f9a348d5f553e9ee9df707c43}
+      \strng{authorfullhash}{b23f5eb8c50de2630a11cae5ff35458a}
+      \field{sortinit}{1}
+      \field{sortinithash}{50c6687d7fc80f50136d75228e3c59ba}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{abstract}{A rank-adaptive integrator for the dynamical low-rank approximation of matrix and tensor differential equations is presented. The fixed-rank integrator recently proposed by two of the authors is extended to allow for an adaptive choice of the rank, using subspaces that are generated by the integrator itself. The integrator first updates the evolving bases and then does a Galerkin step in the subspace generated by both the new and old bases, which is followed by rank truncation to a given tolerance. It is shown that the adaptive low-rank integrator retains the exactness, robustness and symmetry-preserving properties of the previously proposed fixed-rank integrator. Beyond that, up to the truncation tolerance, the rank-adaptive integrator preserves the norm when the differential equation does, it preserves the energy for Schrödinger equations and Hamiltonian systems, and it preserves the monotonic decrease of the functional in gradient flows. Numerical experiments illustrate the behaviour of the rank-adaptive integrator.}
+      \field{day}{12}
+      \field{eprintclass}{math.NA}
+      \field{eprinttype}{arXiv}
+      \field{month}{4}
+      \field{pubstate}{prepublished}
+      \field{title}{A Rank-Adaptive Robust Integrator for Dynamical Low-Rank Approximation}
+      \field{urlday}{29}
+      \field{urlmonth}{12}
+      \field{urlyear}{2026}
+      \field{year}{2021}
+      \field{dateera}{ce}
+      \field{urldateera}{ce}
+      \verb{doi}
+      \verb 10.48550/arXiv.2104.05247
+      \endverb
+      \verb{eprint}
+      \verb 2104.05247
+      \endverb
+      \verb{file}
+      \verb /Users/lukas/Zotero/storage/VN6HIB4E/Ceruti et al. - 2021 - A rank-adaptive robust integrator for dynamical low-rank approximation.pdf;/Users/lukas/Zotero/storage/RRQY8IUM/2104.html
+      \endverb
+      \verb{urlraw}
+      \verb http://arxiv.org/abs/2104.05247
+      \endverb
+      \verb{url}
+      \verb http://arxiv.org/abs/2104.05247
+      \endverb
+      \keyw{Mathematics - Numerical Analysis}
+    \endentry
+    \entry{brunnerDomainDecompositionDynamical2027}{article}{}
+      \name{author}{3}{}{%
+        {{hash=5efcc35c1383bcfdb7ec81337347a636}{%
+           family={Brunner},
+           familyi={B\bibinitperiod},
+           given={Stefan},
+           giveni={S\bibinitperiod}}}%
+        {{hash=62ab23afbaea5b95bb9b51b687e3a2b9}{%
+           family={Einkemmer},
+           familyi={E\bibinitperiod},
+           given={Lukas},
+           giveni={L\bibinitperiod}}}%
+        {{hash=8f09ede5d496bb4e1de2dab6e2527c42}{%
+           family={Haut},
+           familyi={H\bibinitperiod},
+           given={Terry},
+           giveni={T\bibinitperiod}}}%
+      }
+      \strng{namehash}{cd81fbd77f4f265c7b179e523628a019}
+      \strng{fullhash}{b26b829230178b0947c981ba0067470f}
+      \strng{bibnamehash}{b26b829230178b0947c981ba0067470f}
+      \strng{authorbibnamehash}{b26b829230178b0947c981ba0067470f}
+      \strng{authornamehash}{cd81fbd77f4f265c7b179e523628a019}
+      \strng{authorfullhash}{b26b829230178b0947c981ba0067470f}
+      \field{sortinit}{1}
+      \field{sortinithash}{50c6687d7fc80f50136d75228e3c59ba}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{abstract}{In this paper, we propose a domain decomposition dynamical low-rank method to solve high-dimensional radiative transfer problems and similar kinetic equations. The algorithm uses a separate low-rank approximation on each spatial subdomain, which means that, for a given accuracy, we can often use a smaller overall rank compared to classic dynamical low-rank methods. In particular, we can solve problems with point sources efficiently, that for classic algorithms require almost full rank. Our algorithm only transfers boundary data between subdomains and is thus very attractive for distributed memory parallelization, where classic dynamical low-rank algorithms suffer from global data dependency. We demonstrate the efficiency of our algorithm by a number of challenging test examples that have both very optical thin and thick regions.}
+      \field{eprintclass}{math.NA}
+      \field{eprinttype}{arXiv}
+      \field{issn}{00219991}
+      \field{journaltitle}{Journal of Computational Physics}
+      \field{month}{1}
+      \field{shortjournal}{J. Comput. Phys.}
+      \field{title}{Domain Decomposition Dynamical Low-Rank for Multi-Dimensional Radiative Transfer Equations}
+      \field{urlday}{29}
+      \field{urlmonth}{12}
+      \field{urlyear}{2026}
+      \field{volume}{569}
+      \field{year}{2027}
+      \field{dateera}{ce}
+      \field{urldateera}{ce}
+      \field{pages}{115397}
+      \range{pages}{1}
+      \verb{doi}
+      \verb 10.1016/j.jcp.2026.115397
+      \endverb
+      \verb{eprint}
+      \verb 2602.14854
+      \endverb
+      \verb{file}
+      \verb /Users/lukas/Zotero/storage/UUXRB9A8/Brunner et al. - 2027 - Domain decomposition dynamical low-rank for multi-dimensional radiative transfer equations.pdf;/Users/lukas/Zotero/storage/USXVKSXV/2602.html
+      \endverb
+      \verb{urlraw}
+      \verb http://arxiv.org/abs/2602.14854
+      \endverb
+      \verb{url}
+      \verb http://arxiv.org/abs/2602.14854
+      \endverb
+      \keyw{Mathematics - Numerical Analysis,Physics - Computational Physics}
+    \endentry
+    \entry{stefanbrunner2709StefanBrunner2709Domaindecompositiondynamicallowrankmethodfortheradiativetransferequation2026}{software}{}
+      \name{author}{1}{}{%
+        {{hash=9e3f33ad4f9d9fb278b642fb057e4837}{%
+           family={StefanBrunner2709},
+           familyi={S\bibinitperiod}}}%
+      }
+      \strng{namehash}{9e3f33ad4f9d9fb278b642fb057e4837}
+      \strng{fullhash}{9e3f33ad4f9d9fb278b642fb057e4837}
+      \strng{bibnamehash}{9e3f33ad4f9d9fb278b642fb057e4837}
+      \strng{authorbibnamehash}{9e3f33ad4f9d9fb278b642fb057e4837}
+      \strng{authornamehash}{9e3f33ad4f9d9fb278b642fb057e4837}
+      \strng{authorfullhash}{9e3f33ad4f9d9fb278b642fb057e4837}
+      \field{sortinit}{1}
+      \field{sortinithash}{50c6687d7fc80f50136d75228e3c59ba}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{abstract}{Solver for the radiative transfer equation}
+      \field{day}{20}
+      \field{hour}{8}
+      \field{minute}{12}
+      \field{month}{10}
+      \field{origday}{15}
+      \field{orighour}{12}
+      \field{origminute}{1}
+      \field{origmonth}{11}
+      \field{origsecond}{42}
+      \field{origtimezone}{Z}
+      \field{origyear}{2024}
+      \field{second}{5}
+      \field{timezone}{Z}
+      \field{title}{{{StefanBrunner2709}}/{{Domain}}-Decomposition-Dynamical-Low-Rank-Method-for-the-Radiative-Transfer-Equation}
+      \field{urlday}{29}
+      \field{urlmonth}{12}
+      \field{urlyear}{2026}
+      \field{year}{2026}
+      \field{dateera}{ce}
+      \field{origdateera}{ce}
+      \field{urldateera}{ce}
+      \verb{urlraw}
+      \verb https://github.com/StefanBrunner2709/Domain-decomposition-dynamical-low-rank-method-for-the-radiative-transfer-equation
+      \endverb
+      \verb{url}
+      \verb https://github.com/StefanBrunner2709/Domain-decomposition-dynamical-low-rank-method-for-the-radiative-transfer-equation
+      \endverb
+    \endentry
     \entry{brunnerAlgorithmicImplementationAspects2025}{book}{}
       \name{author}{1}{}{%
         {{hash=5efcc35c1383bcfdb7ec81337347a636}{%
@@ -1415,68 +1642,6 @@
       \verb https://epubs.siam.org/doi/full/10.1137/23M1547603
       \endverb
     \endentry
-    \entry{brunnerDomainDecompositionDynamical2027}{article}{}
-      \name{author}{3}{}{%
-        {{hash=5efcc35c1383bcfdb7ec81337347a636}{%
-           family={Brunner},
-           familyi={B\bibinitperiod},
-           given={Stefan},
-           giveni={S\bibinitperiod}}}%
-        {{hash=62ab23afbaea5b95bb9b51b687e3a2b9}{%
-           family={Einkemmer},
-           familyi={E\bibinitperiod},
-           given={Lukas},
-           giveni={L\bibinitperiod}}}%
-        {{hash=8f09ede5d496bb4e1de2dab6e2527c42}{%
-           family={Haut},
-           familyi={H\bibinitperiod},
-           given={Terry},
-           giveni={T\bibinitperiod}}}%
-      }
-      \strng{namehash}{cd81fbd77f4f265c7b179e523628a019}
-      \strng{fullhash}{b26b829230178b0947c981ba0067470f}
-      \strng{bibnamehash}{b26b829230178b0947c981ba0067470f}
-      \strng{authorbibnamehash}{b26b829230178b0947c981ba0067470f}
-      \strng{authornamehash}{cd81fbd77f4f265c7b179e523628a019}
-      \strng{authorfullhash}{b26b829230178b0947c981ba0067470f}
-      \field{sortinit}{1}
-      \field{sortinithash}{50c6687d7fc80f50136d75228e3c59ba}
-      \field{labelnamesource}{author}
-      \field{labeltitlesource}{title}
-      \field{abstract}{In this paper, we propose a domain decomposition dynamical low-rank method to solve high-dimensional radiative transfer problems and similar kinetic equations. The algorithm uses a separate low-rank approximation on each spatial subdomain, which means that, for a given accuracy, we can often use a smaller overall rank compared to classic dynamical low-rank methods. In particular, we can solve problems with point sources efficiently, that for classic algorithms require almost full rank. Our algorithm only transfers boundary data between subdomains and is thus very attractive for distributed memory parallelization, where classic dynamical low-rank algorithms suffer from global data dependency. We demonstrate the efficiency of our algorithm by a number of challenging test examples that have both very optical thin and thick regions.}
-      \field{eprintclass}{math.NA}
-      \field{eprinttype}{arXiv}
-      \field{issn}{00219991}
-      \field{journaltitle}{Journal of Computational Physics}
-      \field{month}{1}
-      \field{shortjournal}{J. Comput. Phys.}
-      \field{title}{Domain Decomposition Dynamical Low-Rank for Multi-Dimensional Radiative Transfer Equations}
-      \field{urlday}{29}
-      \field{urlmonth}{12}
-      \field{urlyear}{2026}
-      \field{volume}{569}
-      \field{year}{2027}
-      \field{dateera}{ce}
-      \field{urldateera}{ce}
-      \field{pages}{115397}
-      \range{pages}{1}
-      \verb{doi}
-      \verb 10.1016/j.jcp.2026.115397
-      \endverb
-      \verb{eprint}
-      \verb 2602.14854
-      \endverb
-      \verb{file}
-      \verb /Users/lukas/Zotero/storage/UUXRB9A8/Brunner et al. - 2027 - Domain decomposition dynamical low-rank for multi-dimensional radiative transfer equations.pdf;/Users/lukas/Zotero/storage/USXVKSXV/2602.html
-      \endverb
-      \verb{urlraw}
-      \verb http://arxiv.org/abs/2602.14854
-      \endverb
-      \verb{url}
-      \verb http://arxiv.org/abs/2602.14854
-      \endverb
-      \keyw{Mathematics - Numerical Analysis,Physics - Computational Physics}
-    \endentry
     \entry{brunnerFormsApproximateRadiation2002}{report}{}
       \name{author}{1}{}{%
         {{hash=a473bfa26793bbf9f1194b28c5b1b26d}{%
@@ -1492,8 +1657,8 @@
       \strng{authornamehash}{a473bfa26793bbf9f1194b28c5b1b26d}
       \strng{authorfullhash}{a473bfa26793bbf9f1194b28c5b1b26d}
       \field{extraname}{2}
-      \field{sortinit}{1}
-      \field{sortinithash}{50c6687d7fc80f50136d75228e3c59ba}
+      \field{sortinit}{2}
+      \field{sortinithash}{ed39bb39cf854d5250e95b1c1f94f4ed}
       \field{labelnamesource}{author}
       \field{labeltitlesource}{title}
       \field{abstract}{Photon radiation transport is described by the Boltzmann equation. Because this equation is difficult to solve, many different approximate forms have been implemented in computer codes. Several of the most common approximations are reviewed, and test problems illustrate the characteristics of each of the approximations. This document is designed as a tutorial so that code users can make an educated choice about which form of approximate radiation transport to use for their particular simulation.}
@@ -1522,6 +1687,598 @@
       \verb{url}
       \verb https://www.osti.gov/servlets/purl/800993/
       \endverb
+    \endentry
+    \entry{golubMatrixComputations2013}{book}{}
+      \name{author}{2}{}{%
+        {{hash=8b856da92ad549d323acc679ecf7f474}{%
+           family={Golub},
+           familyi={G\bibinitperiod},
+           given={Gene\bibnamedelima H.},
+           giveni={G\bibinitperiod\bibinitdelim H\bibinitperiod}}}%
+        {{hash=4ed2d13e66ef340bd8d892c23333c87b}{%
+           family={Van\bibnamedelima Loan},
+           familyi={V\bibinitperiod\bibinitdelim L\bibinitperiod},
+           given={Charles\bibnamedelima F.},
+           giveni={C\bibinitperiod\bibinitdelim F\bibinitperiod}}}%
+      }
+      \list{location}{1}{%
+        {Baltimore}%
+      }
+      \list{publisher}{1}{%
+        {The Johns Hopkins University Press}%
+      }
+      \strng{namehash}{315525c1558db03561c0e8a8b605758b}
+      \strng{fullhash}{315525c1558db03561c0e8a8b605758b}
+      \strng{bibnamehash}{315525c1558db03561c0e8a8b605758b}
+      \strng{authorbibnamehash}{315525c1558db03561c0e8a8b605758b}
+      \strng{authornamehash}{315525c1558db03561c0e8a8b605758b}
+      \strng{authorfullhash}{315525c1558db03561c0e8a8b605758b}
+      \field{sortinit}{2}
+      \field{sortinithash}{ed39bb39cf854d5250e95b1c1f94f4ed}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{edition}{Fourth edition}
+      \field{isbn}{978-1-4214-0794-4}
+      \field{pagetotal}{756}
+      \field{series}{Johns {{Hopkins}} Studies in the Mathematical Sciences}
+      \field{title}{Matrix Computations}
+      \field{year}{2013}
+      \field{dateera}{ce}
+      \keyw{Data processing,Matrices}
+    \endentry
+    \entry{klemaSingularValueDecomposition1980}{article}{}
+      \name{author}{2}{}{%
+        {{hash=a02ec6be9997748cca0711116bdb2dc1}{%
+           family={Klema},
+           familyi={K\bibinitperiod},
+           given={V.},
+           giveni={V\bibinitperiod}}}%
+        {{hash=2c65ade50771626efd127c5cea304113}{%
+           family={Laub},
+           familyi={L\bibinitperiod},
+           given={A.},
+           giveni={A\bibinitperiod}}}%
+      }
+      \strng{namehash}{bb97be46f2a669114ab7f2ae91901736}
+      \strng{fullhash}{bb97be46f2a669114ab7f2ae91901736}
+      \strng{bibnamehash}{bb97be46f2a669114ab7f2ae91901736}
+      \strng{authorbibnamehash}{bb97be46f2a669114ab7f2ae91901736}
+      \strng{authornamehash}{bb97be46f2a669114ab7f2ae91901736}
+      \strng{authorfullhash}{bb97be46f2a669114ab7f2ae91901736}
+      \field{sortinit}{2}
+      \field{sortinithash}{ed39bb39cf854d5250e95b1c1f94f4ed}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{shorttitle}
+      \field{abstract}{We provide a tutorial introduction to certain numerical computations both in linear algebra and linear systems in the context of bounded arithmetic. The essential characteristics of bounded arithmetic are discussed in an introductory section followed by a review of the fundamental concepts of numerical stability and conditioning. The singular value decomposition (SVD) is then presented along with some related comments on the numerical determination of rank. A variety of applications of the SVD in linear algebra and linear systems is then outlined. A final section discusses some details of the implementation of the SVD on a digital computer. An Appendix is provided which contains a number of useful illustrative example.}
+      \field{issn}{1558-2523}
+      \field{journaltitle}{IEEE Transactions on Automatic Control}
+      \field{month}{4}
+      \field{number}{2}
+      \field{shortjournal}{IEEE Trans. Autom. Control}
+      \field{shorttitle}{The Singular Value Decomposition}
+      \field{title}{The Singular Value Decomposition: {{Its}} Computation and Some Applications}
+      \field{urlday}{30}
+      \field{urlmonth}{12}
+      \field{urlyear}{2026}
+      \field{volume}{25}
+      \field{year}{1980}
+      \field{dateera}{ce}
+      \field{urldateera}{ce}
+      \field{pages}{164\bibrangedash 176}
+      \range{pages}{13}
+      \verb{doi}
+      \verb 10.1109/TAC.1980.1102314
+      \endverb
+      \verb{urlraw}
+      \verb https://ieeexplore.ieee.org/document/1102314
+      \endverb
+      \verb{url}
+      \verb https://ieeexplore.ieee.org/document/1102314
+      \endverb
+      \keyw{Computer applications,Control systems,Digital arithmetic,Distributed computing,Finite wordlength effects,Floating-point arithmetic,Linear systems,Mathematical model,Military computing,Singular value decomposition}
+    \endentry
+    \entry{lubichProjectorsplittingIntegratorDynamical2013}{online}{}
+      \name{author}{2}{}{%
+        {{hash=9a61cdcbc8a5b325ba3aa8e80f7d1900}{%
+           family={Lubich},
+           familyi={L\bibinitperiod},
+           given={Christian},
+           giveni={C\bibinitperiod}}}%
+        {{hash=9854b5eb0ee156689ff45d80042f6c12}{%
+           family={Oseledets},
+           familyi={O\bibinitperiod},
+           given={Ivan},
+           giveni={I\bibinitperiod}}}%
+      }
+      \strng{namehash}{5c2cd4c33a9640173e836b013b7b679a}
+      \strng{fullhash}{5c2cd4c33a9640173e836b013b7b679a}
+      \strng{bibnamehash}{5c2cd4c33a9640173e836b013b7b679a}
+      \strng{authorbibnamehash}{5c2cd4c33a9640173e836b013b7b679a}
+      \strng{authornamehash}{5c2cd4c33a9640173e836b013b7b679a}
+      \strng{authorfullhash}{5c2cd4c33a9640173e836b013b7b679a}
+      \field{sortinit}{2}
+      \field{sortinithash}{ed39bb39cf854d5250e95b1c1f94f4ed}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{abstract}{The dynamical low-rank approximation of time-dependent matrices is a low-rank factorization updating technique. It leads to differential equations for factors of the matrices, which need to be solved numerically. We propose and analyze a fully ex- plicit, computationally inexpensive integrator that is based on splitting the orthogonal projector onto the tangent space of the low-rank manifold. As is shown by theory and illustrated by numerical experiments, the integrator enjoys robustness properties that are not shared by any standard numerical integrator. This robustness can be exploited to change the rank adaptively. Another application is in optimization algorithms for low-rank matrices where truncation back to the given low rank can be done efficiently by applying a step of the integrator proposed here.}
+      \field{day}{8}
+      \field{eprintclass}{math.NA}
+      \field{eprinttype}{arXiv}
+      \field{month}{1}
+      \field{pubstate}{prepublished}
+      \field{title}{A Projector-Splitting Integrator for Dynamical Low-Rank Approximation}
+      \field{urlday}{30}
+      \field{urlmonth}{12}
+      \field{urlyear}{2026}
+      \field{year}{2013}
+      \field{dateera}{ce}
+      \field{urldateera}{ce}
+      \verb{doi}
+      \verb 10.48550/arXiv.1301.1058
+      \endverb
+      \verb{eprint}
+      \verb 1301.1058
+      \endverb
+      \verb{file}
+      \verb /Users/lukas/Zotero/storage/URSURDWC/Lubich und Oseledets - 2013 - A projector-splitting integrator for dynamical low-rank approximation.pdf;/Users/lukas/Zotero/storage/GRKFQGD4/1301.html
+      \endverb
+      \verb{urlraw}
+      \verb http://arxiv.org/abs/1301.1058
+      \endverb
+      \verb{url}
+      \verb http://arxiv.org/abs/1301.1058
+      \endverb
+      \keyw{Mathematics - Numerical Analysis}
+    \endentry
+    \entry{cerutiUnconventionalRobustIntegrator2022}{article}{}
+      \name{author}{2}{}{%
+        {{hash=fcce2fa8a69163ad9b20adedce342882}{%
+           family={Ceruti},
+           familyi={C\bibinitperiod},
+           given={Gianluca},
+           giveni={G\bibinitperiod}}}%
+        {{hash=9a61cdcbc8a5b325ba3aa8e80f7d1900}{%
+           family={Lubich},
+           familyi={L\bibinitperiod},
+           given={Christian},
+           giveni={C\bibinitperiod}}}%
+      }
+      \strng{namehash}{324bd8401d2415d3ae56279c1d613846}
+      \strng{fullhash}{324bd8401d2415d3ae56279c1d613846}
+      \strng{bibnamehash}{324bd8401d2415d3ae56279c1d613846}
+      \strng{authorbibnamehash}{324bd8401d2415d3ae56279c1d613846}
+      \strng{authornamehash}{324bd8401d2415d3ae56279c1d613846}
+      \strng{authorfullhash}{324bd8401d2415d3ae56279c1d613846}
+      \field{sortinit}{2}
+      \field{sortinithash}{ed39bb39cf854d5250e95b1c1f94f4ed}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{abstract}{We propose and analyse a numerical integrator that computes a low-rank approximation to large time-dependent matrices that are either given explicitly via their increments or are the unknown solution to a matrix differential equation. Furthermore, the integrator is extended to the approximation of time-dependent tensors by Tucker tensors of fixed multilinear rank. The proposed low-rank integrator is different from the known projector-splitting integrator for dynamical low-rank approximation, but it retains the important robustness to small singular values that has so far been known only for the projector-splitting integrator. The new integrator also offers some potential advantages over the projector-splitting integrator: It avoids the backward time integration substep of the projector-splitting integrator, which is a potentially unstable substep for dissipative problems. It offers more parallelism, and it preserves symmetry or anti-symmetry of the matrix or tensor when the differential equation does. Numerical experiments illustrate the behaviour of the proposed integrator.}
+      \field{day}{1}
+      \field{issn}{1572-9125}
+      \field{journaltitle}{BIT Numerical Mathematics}
+      \field{langid}{english}
+      \field{month}{3}
+      \field{number}{1}
+      \field{shortjournal}{BIT Numer. Math.}
+      \field{title}{An Unconventional Robust Integrator for Dynamical Low-Rank Approximation}
+      \field{urlday}{30}
+      \field{urlmonth}{12}
+      \field{urlyear}{2026}
+      \field{volume}{62}
+      \field{year}{2022}
+      \field{dateera}{ce}
+      \field{urldateera}{ce}
+      \field{pages}{23\bibrangedash 44}
+      \range{pages}{22}
+      \verb{doi}
+      \verb 10.1007/s10543-021-00873-0
+      \endverb
+      \verb{file}
+      \verb /Users/lukas/Zotero/storage/5TZ2565I/Ceruti und Lubich - 2022 - An unconventional robust integrator for dynamical low-rank approximation.pdf
+      \endverb
+      \verb{urlraw}
+      \verb https://doi.org/10.1007/s10543-021-00873-0
+      \endverb
+      \verb{url}
+      \verb https://doi.org/10.1007/s10543-021-00873-0
+      \endverb
+      \keyw{15A69,65L05,65L20,65L70,Dynamical low-rank approximation,Matrix and tensor differential equations,Structure-preserving integrator,Tucker tensor format}
+    \endentry
+    \entry{rogowskiMpi4pyfuturesMPIBasedAsynchronous2023}{article}{}
+      \name{author}{4}{}{%
+        {{hash=374cdcb73c0b9ff4712f6e4f06a2e57a}{%
+           family={Rogowski},
+           familyi={R\bibinitperiod},
+           given={Marcin},
+           giveni={M\bibinitperiod}}}%
+        {{hash=c4ad2aaed94eb8f440f390182f971a5d}{%
+           family={Aseeri},
+           familyi={A\bibinitperiod},
+           given={Samar},
+           giveni={S\bibinitperiod}}}%
+        {{hash=e530d2730f43c8b225d6afaa4f83efd3}{%
+           family={Keyes},
+           familyi={K\bibinitperiod},
+           given={David},
+           giveni={D\bibinitperiod}}}%
+        {{hash=6600c3041cf5eea1f4cc4c7e4ffbd9b3}{%
+           family={Dalcin},
+           familyi={D\bibinitperiod},
+           given={Lisandro},
+           giveni={L\bibinitperiod}}}%
+      }
+      \strng{namehash}{6ad1c861f457ce5d5a7c79d627d28f10}
+      \strng{fullhash}{535731eb2085b9b3c7134114b3f0ac55}
+      \strng{bibnamehash}{535731eb2085b9b3c7134114b3f0ac55}
+      \strng{authorbibnamehash}{535731eb2085b9b3c7134114b3f0ac55}
+      \strng{authornamehash}{6ad1c861f457ce5d5a7c79d627d28f10}
+      \strng{authorfullhash}{535731eb2085b9b3c7134114b3f0ac55}
+      \field{sortinit}{2}
+      \field{sortinithash}{ed39bb39cf854d5250e95b1c1f94f4ed}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{shorttitle}
+      \field{abstract}{We present mpi4py.futures, a lightweight, asynchronous task execution framework targeting the Python programming language and using the Message Passing Interface (MPI) for interprocess communication. mpi4py.futures follows the interface of the concurrent.futures package from the Python standard library and can be used as its drop-in replacement, while allowing applications to scale over multiple compute nodes. We discuss the design, implementation, and feature set of mpi4py.futures and compare its performance to other solutions on both shared and distributed memory architectures. On a shared-memory system, we show mpi4py.futures to consistently outperform Python's concurrent.futures with speedup ratios between 1.4X and 3.7X in throughput (tasks per second) and between 1.9X and 2.9X in bandwidth. On a Cray XC40 system, we compare mpi4py.futures to Dask – a well-known Python parallel computing package. Although we note more varied results, we show mpi4py.futures to outperform Dask in most scenarios.}
+      \field{issn}{1558-2183}
+      \field{journaltitle}{IEEE Transactions on Parallel and Distributed Systems}
+      \field{month}{2}
+      \field{number}{2}
+      \field{shortjournal}{IEEE Trans. Parallel Distrib. Syst.}
+      \field{shorttitle}{Mpi4py.Futures}
+      \field{title}{Mpi4py.Futures: {{MPI-Based Asynchronous Task Execution}} for {{Python}}}
+      \field{urlday}{30}
+      \field{urlmonth}{12}
+      \field{urlyear}{2026}
+      \field{volume}{34}
+      \field{year}{2023}
+      \field{dateera}{ce}
+      \field{urldateera}{ce}
+      \field{pages}{611\bibrangedash 622}
+      \range{pages}{12}
+      \verb{doi}
+      \verb 10.1109/TPDS.2022.3225481
+      \endverb
+      \verb{file}
+      \verb /Users/lukas/Zotero/storage/XYRMBJSR/Rogowski et al. - 2023 - mpi4py.futures MPI-Based Asynchronous Task Execution for Python.pdf
+      \endverb
+      \verb{urlraw}
+      \verb https://ieeexplore.ieee.org/document/9965751
+      \endverb
+      \verb{url}
+      \verb https://ieeexplore.ieee.org/document/9965751
+      \endverb
+      \keyw{Codes,distributed computing,high performance computing,Libraries,master-worker,Message systems,MPI,multiprocessing,parallel programming models,parallelism,Python,Sockets,Standards,Task analysis,task execution}
+    \endentry
+    \entry{dalcinMPIPython2005}{article}{}
+      \name{author}{3}{}{%
+        {{hash=a01f78175217b12a49addf307ebc6efd}{%
+           family={Dalcín},
+           familyi={D\bibinitperiod},
+           given={Lisandro},
+           giveni={L\bibinitperiod}}}%
+        {{hash=b62a35725b2d85b38b16210b13774bce}{%
+           family={Paz},
+           familyi={P\bibinitperiod},
+           given={Rodrigo},
+           giveni={R\bibinitperiod}}}%
+        {{hash=846997cbea17b6ed121ef7406f628f06}{%
+           family={Storti},
+           familyi={S\bibinitperiod},
+           given={Mario},
+           giveni={M\bibinitperiod}}}%
+      }
+      \strng{namehash}{f052d243cfd9dcdd4fd9ad9815059bbf}
+      \strng{fullhash}{983b3e74d97db880ae2bcb9755122c11}
+      \strng{bibnamehash}{983b3e74d97db880ae2bcb9755122c11}
+      \strng{authorbibnamehash}{983b3e74d97db880ae2bcb9755122c11}
+      \strng{authornamehash}{f052d243cfd9dcdd4fd9ad9815059bbf}
+      \strng{authorfullhash}{983b3e74d97db880ae2bcb9755122c11}
+      \field{sortinit}{2}
+      \field{sortinithash}{ed39bb39cf854d5250e95b1c1f94f4ed}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{abstract}{MPI for Python provides bindings of the Message Passing Interface (MPI) standard for the Python programming language and allows any Python program to exploit multiple processors. This package is constructed on top of the MPI-1 specification and defines an object-oriented interface which closely follows MPI-2 C++bindings. It supports point-to-point (sends, receives) and collective (broadcasts, scatters, gathers) communications of general Python objects. Efficiency has been tested in a Beowulf class cluster and satisfying results were obtained. MPI for Python is open source and available for download on the web (http://www.cimec.org.ar/python).}
+      \field{day}{1}
+      \field{issn}{0743-7315}
+      \field{journaltitle}{Journal of Parallel and Distributed Computing}
+      \field{month}{9}
+      \field{number}{9}
+      \field{shortjournal}{J. Parallel Distrib. Comput.}
+      \field{title}{{{MPI}} for {{Python}}}
+      \field{urlday}{30}
+      \field{urlmonth}{12}
+      \field{urlyear}{2026}
+      \field{volume}{65}
+      \field{year}{2005}
+      \field{dateera}{ce}
+      \field{urldateera}{ce}
+      \field{pages}{1108\bibrangedash 1115}
+      \range{pages}{8}
+      \verb{doi}
+      \verb 10.1016/j.jpdc.2005.03.010
+      \endverb
+      \verb{file}
+      \verb /Users/lukas/Zotero/storage/SW9P9I6Z/S0743731505000560.html
+      \endverb
+      \verb{urlraw}
+      \verb https://www.sciencedirect.com/science/article/pii/S0743731505000560
+      \endverb
+      \verb{url}
+      \verb https://www.sciencedirect.com/science/article/pii/S0743731505000560
+      \endverb
+      \keyw{High level languages,Message passing,MPI,Parallel Python}
+    \endentry
+    \entry{nelliParallelHighPerformance2026}{book}{}
+      \name{author}{1}{}{%
+        {{hash=89c468507ee1cda64dddb8e970a511e0}{%
+           family={Nelli},
+           familyi={N\bibinitperiod},
+           given={Fabio},
+           giveni={F\bibinitperiod}}}%
+      }
+      \list{publisher}{1}{%
+        {Orange Education Pvt Ltd}%
+      }
+      \strng{namehash}{89c468507ee1cda64dddb8e970a511e0}
+      \strng{fullhash}{89c468507ee1cda64dddb8e970a511e0}
+      \strng{bibnamehash}{89c468507ee1cda64dddb8e970a511e0}
+      \strng{authorbibnamehash}{89c468507ee1cda64dddb8e970a511e0}
+      \strng{authornamehash}{89c468507ee1cda64dddb8e970a511e0}
+      \strng{authorfullhash}{89c468507ee1cda64dddb8e970a511e0}
+      \field{sortinit}{2}
+      \field{sortinithash}{ed39bb39cf854d5250e95b1c1f94f4ed}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{shorttitle}
+      \field{abstract}{Unleash the Full Power of Python to Run Faster Code, Scale Smarter, and Compute Without Limits.Key Features● Get a free one-month digital subscription to www.avaskillshelf.com● Master end-to-end Python parallelism from multithreading and multiprocessing to distributed computing on GPUs, clusters, and the cloud.● Accelerate real-world workloads using cutting-edge frameworks like Ray, Dask, PyTorch, Spark, Modin, Joblib, and CUDA.● Deploy high-performance pipelines at scale with Kubernetes, serverless computing, FPGAs, and emerging quantum acceleration techniques.Book DescriptionPython is the backbone for data science, AI, and cloud computing and the demand for speed and scalability has never been higher. That’s why mastering parallel and high-performance programming is essential to transform Python into a tool that meets modern performance demands.Building on the success of the first edition,~Parallel and High Performance Programming with Python (2nd Edition)~expands and modernizes the original work, adding new frameworks, deployment patterns, and acceleration techniques for next-generation computing.You’ll begin by mastering the core concepts of parallelism, threading, and multiprocessing, then move into asynchronous programming for responsive and efficient workloads. The book guides you through distributed Python across clusters, followed by deep dives into GPU acceleration using CUDA and PyTorch. You’ll explore real-world applications in data science and artificial intelligence, and learn how to scale pipelines seamlessly with Ray, Modin, and Spark.Advanced chapters introduce Joblib optimization, Kubernetes, and serverless scaling for cloud-native workloads, and cutting-edge topics such as FPGA acceleration and quantum computing, giving you a future-ready performance toolkit. Packed with hands-on examples, benchmarks, and deployment-ready best practices, this second edition helps you turn everyday Python into a high-performance, production-grade system.What you will learn● Design and optimize high-performance Python applications using parallelism, concurrency, and async patterns.● Profile, diagnose, and eliminate CPU, I/O, and memory bottlenecks for real-world workloads.● Accelerate compute-intensive tasks using CUDA kernels, PyTorch tensors, NumPy vectorization, and GPU-enabled deep learning workflows.● Build and scale distributed systems seamlessly with Dask, Ray, Apache Spark, and Modin for massive data processing.● Deploy and orchestrate compute pipelines on Kubernetes, AWS Lambda, and Azure Functions for cost-efficient scalability.● Integrate advanced acceleration technologies like Joblib, FPGA workflows, and quantum simulation frameworks to stay ahead of the curve.Who is This Book For?This book is tailored for data scientists, machine learning engineers, Python developers, and backend programmers who need to boost performance and scalability in their applications. It also serves data and cloud engineers, DevOps/MLOps professionals, HPC specialists, and distributed systems developers building high-throughput pipelines. Technical architects, research engineers, and quantitative analysts will find advanced design patterns to optimize workloads across CPUs, GPUs, clusters, FPGAs, and serverless or quantum environments.Table of Contents1. Introduction to Parallel Programming2. Parallel Programming with Threads3. Parallel Programming with Processes4. Asynchronous Programming5. Distributed Python6. GPU Programming with Python7. Parallel Computing Applications8. Parallel Computing for Data Science9. Parallel Computing for Artificial Intelligence10. Future of Parallel Programming11. Modern Frameworks for Parallelism and Distribution: Ray and Modin12. PySpark13. Joblib14. Parallelization on Cloud and Serverless Systems15. Parallel Programming with FPGAs16. Introduction to Quantum Computing and Quantum Architectures~~~~~~~Index}
+      \field{day}{5}
+      \field{eprinttype}{googlebooks}
+      \field{isbn}{978-93-49887-14-5}
+      \field{langid}{english}
+      \field{month}{2}
+      \field{pagetotal}{680}
+      \field{shorttitle}{Parallel and {{High Performance Programming}} with {{Python}} (2nd {{Edition}})}
+      \field{title}{Parallel and {{High Performance Programming}} with {{Python}} (2nd {{Edition}}): {{Transform Your Python Code}} into a {{High-Performance Powerhouse Using Multithreading}}, {{CUDA}}, {{PyTorch}}, {{Spark}}, and {{Dask}} ({{English Edition}})}
+      \field{year}{2026}
+      \field{dateera}{ce}
+      \verb{eprint}
+      \verb WXi_EQAAQBAJ
+      \endverb
+      \keyw{Computers / Languages / Python,Computers / Programming / General,Computers / Programming / Parallel}
+    \endentry
+    \entry{eijkhoutPARALLELPROGRAMMINGMPI2017}{book}{}
+      \name{author}{1}{}{%
+        {{hash=e951354a6122378d168fa0e474adee3d}{%
+           family={EIJKHOUT},
+           familyi={E\bibinitperiod},
+           given={VICTOR},
+           giveni={V\bibinitperiod\bibinitdelim I\bibinitperiod\bibinitdelim C\bibinitperiod\bibinitdelim T\bibinitperiod\bibinitdelim O\bibinitperiod\bibinitdelim R\bibinitperiod}}}%
+      }
+      \list{location}{1}{%
+        {S.l.}%
+      }
+      \list{publisher}{1}{%
+        {LULU COM}%
+      }
+      \strng{namehash}{e951354a6122378d168fa0e474adee3d}
+      \strng{fullhash}{e951354a6122378d168fa0e474adee3d}
+      \strng{bibnamehash}{e951354a6122378d168fa0e474adee3d}
+      \strng{authorbibnamehash}{e951354a6122378d168fa0e474adee3d}
+      \strng{authornamehash}{e951354a6122378d168fa0e474adee3d}
+      \strng{authorfullhash}{e951354a6122378d168fa0e474adee3d}
+      \field{sortinit}{2}
+      \field{sortinithash}{ed39bb39cf854d5250e95b1c1f94f4ed}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{isbn}{978-1-387-40028-7}
+      \field{langid}{english}
+      \field{title}{{{PARALLEL PROGRAMMING IN MPI AND OPENMP}}}
+      \field{year}{2017}
+      \field{dateera}{ce}
+    \endentry
+    \entry{eijkhoutArtHighPerformance2022a}{book}{}
+      \name{author}{1}{}{%
+        {{hash=8f5cf31bd93743a8ea5093c586cacf29}{%
+           family={Eijkhout},
+           familyi={E\bibinitperiod},
+           given={Victor},
+           giveni={V\bibinitperiod}}}%
+      }
+      \list{location}{1}{%
+        {North Carolina}%
+      }
+      \list{publisher}{1}{%
+        {Lulu}%
+      }
+      \strng{namehash}{8f5cf31bd93743a8ea5093c586cacf29}
+      \strng{fullhash}{8f5cf31bd93743a8ea5093c586cacf29}
+      \strng{bibnamehash}{8f5cf31bd93743a8ea5093c586cacf29}
+      \strng{authorbibnamehash}{8f5cf31bd93743a8ea5093c586cacf29}
+      \strng{authornamehash}{8f5cf31bd93743a8ea5093c586cacf29}
+      \strng{authorfullhash}{8f5cf31bd93743a8ea5093c586cacf29}
+      \field{sortinit}{2}
+      \field{sortinithash}{ed39bb39cf854d5250e95b1c1f94f4ed}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{shorttitle}
+      \field{edition}{3rd edition}
+      \field{isbn}{978-1-387-38856-1}
+      \field{langid}{english}
+      \field{shorttitle}{The Art of High Performance Computing}
+      \field{title}{The Art of High Performance Computing: The Science of Computing. {{Volume}} 1 /}
+      \field{year}{2022}
+      \field{dateera}{ce}
+    \endentry
+    \entry{luskMPIMessagePassingInterface1995}{incollection}{}
+      \name{author}{2}{}{%
+        {{hash=ae2e171ea0c22f3a6e38ca0ffe481399}{%
+           family={Lusk},
+           familyi={L\bibinitperiod},
+           given={Ewing},
+           giveni={E\bibinitperiod}}}%
+        {{hash=232270861ce704a354417bfda0acdb1b}{%
+           family={Gropp},
+           familyi={G\bibinitperiod},
+           given={William},
+           giveni={W\bibinitperiod}}}%
+      }
+      \name{editor}{4}{}{%
+        {{hash=9421738c4a3d5dfbbb7f3cbb7f5559bc}{%
+           family={Dongarra},
+           familyi={D\bibinitperiod},
+           given={J.\bibnamedelimi J.},
+           giveni={J\bibinitperiod\bibinitdelim J\bibinitperiod}}}%
+        {{hash=e008d3741de287c8f0235382029bd015}{%
+           family={Joubert},
+           familyi={J\bibinitperiod},
+           given={G.\bibnamedelimi R.},
+           giveni={G\bibinitperiod\bibinitdelim R\bibinitperiod}}}%
+        {{hash=ab3295ad59265093a3ee95cc86ceefd7}{%
+           family={Grandinetti},
+           familyi={G\bibinitperiod},
+           given={L.},
+           giveni={L\bibinitperiod}}}%
+        {{hash=73c4a33e1668c2a9b46190b654a0e72b}{%
+           family={Kowalik},
+           familyi={K\bibinitperiod},
+           given={J.},
+           giveni={J\bibinitperiod}}}%
+      }
+      \list{publisher}{1}{%
+        {North-Holland}%
+      }
+      \strng{namehash}{52761f2c6095b09ee6507b0ca021d3bc}
+      \strng{fullhash}{52761f2c6095b09ee6507b0ca021d3bc}
+      \strng{bibnamehash}{52761f2c6095b09ee6507b0ca021d3bc}
+      \strng{authorbibnamehash}{52761f2c6095b09ee6507b0ca021d3bc}
+      \strng{authornamehash}{52761f2c6095b09ee6507b0ca021d3bc}
+      \strng{authorfullhash}{52761f2c6095b09ee6507b0ca021d3bc}
+      \strng{editorbibnamehash}{9b291a41bbcc13ccb393b499c0470530}
+      \strng{editornamehash}{6942d9e7955a0763c1a3cdf66a2bef68}
+      \strng{editorfullhash}{9b291a41bbcc13ccb393b499c0470530}
+      \field{sortinit}{2}
+      \field{sortinithash}{ed39bb39cf854d5250e95b1c1f94f4ed}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{shorttitle}
+      \field{abstract}{MPI (Message-Passing Inteface) has been developed over the last two years as a standard message-passing interface specification. This paper summarizes what MPI is, describes recent activities, particularly MPI implementation activities, and supplies sources for further information about MPI.}
+      \field{booktitle}{High {{Performance Computing}}}
+      \field{day}{1}
+      \field{month}{1}
+      \field{series}{Advances in {{Parallel Computing}}}
+      \field{shorttitle}{The {{MPI Message-Passing Interface Standard}}}
+      \field{title}{The {{MPI Message-Passing Interface Standard}}: {{Overview}} and {{Status}}}
+      \field{urlday}{30}
+      \field{urlmonth}{12}
+      \field{urlyear}{2026}
+      \field{volume}{10}
+      \field{year}{1995}
+      \field{dateera}{ce}
+      \field{urldateera}{ce}
+      \field{pages}{265\bibrangedash 269}
+      \range{pages}{5}
+      \verb{doi}
+      \verb 10.1016/S0927-5452(06)80017-1
+      \endverb
+      \verb{file}
+      \verb /Users/lukas/Zotero/storage/EDSA3778/S0927545206800171.html
+      \endverb
+      \verb{urlraw}
+      \verb https://www.sciencedirect.com/science/chapter/bookseries/pii/S0927545206800171
+      \endverb
+      \verb{url}
+      \verb https://www.sciencedirect.com/science/chapter/bookseries/pii/S0927545206800171
+      \endverb
+    \endentry
+    \entry{gabriel04:_open_mpi}{inproceedings}{}
+      \name{author}{14}{}{%
+        {{hash=987f8a12b82d6699f2ef91671ee693e9}{%
+           family={Gabriel},
+           familyi={G\bibinitperiod},
+           given={Edgar},
+           giveni={E\bibinitperiod}}}%
+        {{hash=9a833e077b3256c61bdf97cb94cae541}{%
+           family={Fagg},
+           familyi={F\bibinitperiod},
+           given={Graham\bibnamedelima E.},
+           giveni={G\bibinitperiod\bibinitdelim E\bibinitperiod}}}%
+        {{hash=19dc9d515baafa2cc282bcc9d84cb352}{%
+           family={Bosilca},
+           familyi={B\bibinitperiod},
+           given={George},
+           giveni={G\bibinitperiod}}}%
+        {{hash=dd49510973ce550829071851d40edc6d}{%
+           family={Angskun},
+           familyi={A\bibinitperiod},
+           given={Thara},
+           giveni={T\bibinitperiod}}}%
+        {{hash=0e7c85e7550c9cf876b4ddf487193e8f}{%
+           family={Dongarra},
+           familyi={D\bibinitperiod},
+           given={Jack\bibnamedelima J.},
+           giveni={J\bibinitperiod\bibinitdelim J\bibinitperiod}}}%
+        {{hash=d77f038f95ebcc193320eee12be9ef41}{%
+           family={Squyres},
+           familyi={S\bibinitperiod},
+           given={Jeffrey\bibnamedelima M.},
+           giveni={J\bibinitperiod\bibinitdelim M\bibinitperiod}}}%
+        {{hash=f189b43f6175b695f30f34fec8457315}{%
+           family={Sahay},
+           familyi={S\bibinitperiod},
+           given={Vishal},
+           giveni={V\bibinitperiod}}}%
+        {{hash=f6546a085305b6de9433f0d2b08f6a2e}{%
+           family={Kambadur},
+           familyi={K\bibinitperiod},
+           given={Prabhanjan},
+           giveni={P\bibinitperiod}}}%
+        {{hash=b41f172836e34f699c8b1d4d0e612ad3}{%
+           family={Barrett},
+           familyi={B\bibinitperiod},
+           given={Brian},
+           giveni={B\bibinitperiod}}}%
+        {{hash=76782c3af2abd54f0f96f4565cbc818a}{%
+           family={Lumsdaine},
+           familyi={L\bibinitperiod},
+           given={Andrew},
+           giveni={A\bibinitperiod}}}%
+        {{hash=85fda2822d3cba7ba5cc7f03d86b53b5}{%
+           family={Castain},
+           familyi={C\bibinitperiod},
+           given={Ralph\bibnamedelima H.},
+           giveni={R\bibinitperiod\bibinitdelim H\bibinitperiod}}}%
+        {{hash=e0c7a55eaa6092d9bcccd29f05347b6b}{%
+           family={Daniel},
+           familyi={D\bibinitperiod},
+           given={David\bibnamedelima J.},
+           giveni={D\bibinitperiod\bibinitdelim J\bibinitperiod}}}%
+        {{hash=82868314735205002a19d7b38afbbf7a}{%
+           family={Graham},
+           familyi={G\bibinitperiod},
+           given={Richard\bibnamedelima L.},
+           giveni={R\bibinitperiod\bibinitdelim L\bibinitperiod}}}%
+        {{hash=751a4cc89b396ec3e533945a04895115}{%
+           family={Woodall},
+           familyi={W\bibinitperiod},
+           given={Timothy\bibnamedelima S.},
+           giveni={T\bibinitperiod\bibinitdelim S\bibinitperiod}}}%
+      }
+      \list{location}{1}{%
+        {Budapest, Hungary}%
+      }
+      \strng{namehash}{d92130dc5e56ddae2b285de078158405}
+      \strng{fullhash}{7fbf43acc9c4a38d45727c91f05c2a29}
+      \strng{bibnamehash}{7fbf43acc9c4a38d45727c91f05c2a29}
+      \strng{authorbibnamehash}{7fbf43acc9c4a38d45727c91f05c2a29}
+      \strng{authornamehash}{d92130dc5e56ddae2b285de078158405}
+      \strng{authorfullhash}{7fbf43acc9c4a38d45727c91f05c2a29}
+      \field{sortinit}{3}
+      \field{sortinithash}{a37a8ef248a93c322189792c34fc68c9}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{Proceedings, 11th European PVM/MPI Users' Group Meeting}
+      \field{month}{9}
+      \field{title}{Open {MPI}: Goals, Concept, and Design of a Next Generation {MPI} Implementation}
+      \field{year}{2004}
+      \field{pages}{97\bibrangedash 104}
+      \range{pages}{8}
     \endentry
   \enddatalist
 \endrefsection

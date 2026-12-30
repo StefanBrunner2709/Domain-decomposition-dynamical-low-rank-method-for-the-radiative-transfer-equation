@@ -2372,10 +2372,31 @@
     <bcf:citekey order="13">berkMODTRAN6MajorUpgrade2014a</bcf:citekey>
     <bcf:citekey order="14">kochDynamicalLowRankApproximation2007</bcf:citekey>
     <bcf:citekey order="14">einkemmerReviewLowrankMethods2024</bcf:citekey>
-    <bcf:citekey order="15">brunnerAlgorithmicImplementationAspects2025</bcf:citekey>
-    <bcf:citekey order="15">einkemmerAsymptoticPreservingEnergyStable2024</bcf:citekey>
-    <bcf:citekey order="16">brunnerDomainDecompositionDynamical2027</bcf:citekey>
-    <bcf:citekey order="16">brunnerFormsApproximateRadiation2002</bcf:citekey>
+    <bcf:citekey order="15">pengLowrankMethodTwodimensional2020</bcf:citekey>
+    <bcf:citekey order="16">cerutiRankadaptiveRobustIntegrator2021</bcf:citekey>
+    <bcf:citekey order="17">brunnerDomainDecompositionDynamical2027</bcf:citekey>
+    <bcf:citekey order="18">stefanbrunner2709StefanBrunner2709Domaindecompositiondynamicallowrankmethodfortheradiativetransferequation2026</bcf:citekey>
+    <bcf:citekey order="19">brunnerAlgorithmicImplementationAspects2025</bcf:citekey>
+    <bcf:citekey order="19">einkemmerAsymptoticPreservingEnergyStable2024</bcf:citekey>
+    <bcf:citekey order="20">brunnerDomainDecompositionDynamical2027</bcf:citekey>
+    <bcf:citekey order="20">brunnerFormsApproximateRadiation2002</bcf:citekey>
+    <bcf:citekey order="21">kochDynamicalLowRankApproximation2007</bcf:citekey>
+    <bcf:citekey order="21">einkemmerReviewLowrankMethods2024</bcf:citekey>
+    <bcf:citekey order="22">brunnerDomainDecompositionDynamical2027</bcf:citekey>
+    <bcf:citekey order="22">stefanbrunner2709StefanBrunner2709Domaindecompositiondynamicallowrankmethodfortheradiativetransferequation2026</bcf:citekey>
+    <bcf:citekey order="23">golubMatrixComputations2013</bcf:citekey>
+    <bcf:citekey order="23">klemaSingularValueDecomposition1980</bcf:citekey>
+    <bcf:citekey order="24">kochDynamicalLowRankApproximation2007</bcf:citekey>
+    <bcf:citekey order="25">lubichProjectorsplittingIntegratorDynamical2013</bcf:citekey>
+    <bcf:citekey order="26">cerutiUnconventionalRobustIntegrator2022</bcf:citekey>
+    <bcf:citekey order="26">brunnerDomainDecompositionDynamical2027</bcf:citekey>
+    <bcf:citekey order="27">rogowskiMpi4pyfuturesMPIBasedAsynchronous2023</bcf:citekey>
+    <bcf:citekey order="27">dalcinMPIPython2005</bcf:citekey>
+    <bcf:citekey order="28">nelliParallelHighPerformance2026</bcf:citekey>
+    <bcf:citekey order="28">eijkhoutPARALLELPROGRAMMINGMPI2017</bcf:citekey>
+    <bcf:citekey order="28">eijkhoutArtHighPerformance2022a</bcf:citekey>
+    <bcf:citekey order="29">luskMPIMessagePassingInterface1995</bcf:citekey>
+    <bcf:citekey order="30">gabriel04:_open_mpi</bcf:citekey>
   </bcf:section>
   <!-- SORTING TEMPLATES -->
   <bcf:sortingtemplate name="none">

@@ -314,6 +314,25 @@ well-known implementation, DISORT, was introduced by Stamnes et al.\ in 1988
 All of this aforementioned methods become expensive for high-dimensional problems, since the solution depends on time, space and direction. 
 To mediate this ``Curse of Dimensionality`` the dynamical low-rank (DLR) approximation \cite{kochDynamicalLowRankApproximation2007,einkemmerReviewLowrankMethods2024} reduces the cost 
 by representing the solution through a small number of time-dependent basis functions in space and angular dimensions. 
+The method has been sucessfully applied to radiation transport \cite{pengLowrankMethodTwodimensional2020}, where it reduces both memory demand and computation time.
+However, a common pitfall of these classical DLR methods is the use of a global rank for the entire simulation domain, 
+which can become large even if the solution is locally complex \cite{cerutiRankadaptiveRobustIntegrator2021}.
+
+A strategy to overcome this in the setting of the RTE was introduced by
+Brunner et al.\ \cite{brunnerDomainDecompositionDynamical2027}, who combine DLR
+with domain decomposition. Each subdomain has its own low-rank approximation,
+and only boundary data is exchanged between neighbours. This approach is a
+natural use case for parallel computing, as the subdomains can be propagated
+on individual CPU cores.
+
+In this thesis, a parallel implementation of this method is developed using
+the Message Passing Interface (MPI), and its scaling behaviour is studied. As
+the computational cost of a subdomain depends strongly on its rank, which can
+change over time, different strategies for static and dynamic load balancing
+are discussed and analyzed. The source code and all numerical tests can be
+found in the accompanying \texttt{GitHub} repository
+\cite{stefanbrunner2709StefanBrunner2709Domaindecompositiondynamicallowrankmethodfortheradiativetransferequation2026}.
+
 
 \newpage
 
@@ -378,6 +397,7 @@ We follow \cite{brunnerDomainDecompositionDynamical2027,brunnerFormsApproximateR
     &= \frac{c_s(x,y)}{2\pi}\,\rho(t,x,y)
       - c_t(x,y)\, f(t,x,y,\varphi) + Q(x,y),
   \end{aligned}
+  \label{eq:rte-2x1d}
 \end{equation}
 where $f: \mathbb{R}_{\geq 0} \times [0,1]^2 \times [0,2\pi) \to \mathbb{R}_{\geq 0}$
 is the distribution function and
@@ -393,8 +413,246 @@ coefficient $c_a$, while $Q$ describes an external source. In contrast to the
 composed of different materials.
 
 
-\subsection{Dynamic low-rank approximation}
+\subsection{Dynamical low-rank approximation}
 \label{sec:Dynamic low-rank approximation}
+
+To reduce the computational cost of solving Eqs.~\eqref{eq:rte-1x1d} and
+\eqref{eq:rte-2x1d}, we employ the dynamical low-rank (DLR) approximation
+\cite{kochDynamicalLowRankApproximation2007,einkemmerReviewLowrankMethods2024}.
+It represents the unknown distribution function $f$ in a form that resembles 
+a singular value decomposition (SVD) and 
+evolves the low-rank factors directly in time. Only the contributions belonging
+to the largest singular values are retained, which reduces the number of degrees
+of freedom. This section summarizes the concepts common to the 1x1d and the 2x1d
+model, following
+\cite{brunnerDomainDecompositionDynamical2027,stefanbrunner2709StefanBrunner2709Domaindecompositiondynamicallowrankmethodfortheradiativetransferequation2026}.
+
+\subsubsection{Common form of both models}
+
+To treat both models in a unified notation, we denote the spatial variable by
+$\mathbf{x} \in D_{\mathbf{x}}$ and the angular variable by
+$\omega \in D_\omega$. Both models can then be written as
+\begin{equation}
+  \partial_t f = F(f), \qquad
+  F(f) = -\mathbf{v}(\omega) \cdot \nabla_{\mathbf{x}} f
+         + \frac{c_s(\mathbf{x})}{|D_\omega|}\,\rho
+         - c_t(\mathbf{x})\, f + Q(\mathbf{x}),
+  \qquad \rho = \langle f \rangle_\omega,
+  \label{eq:rte-common}
+\end{equation}
+where the model-specific quantities are listed in Table~\ref{tab:rte-common}.
+Here, $\langle g, h \rangle_{\mathbf{x}}$ and $\langle g, h \rangle_\omega$
+denote the $L^2$ inner products over $D_{\mathbf{x}}$ and $D_\omega$,
+respectively, and $\langle g \rangle_\omega = \langle g, 1 \rangle_\omega$
+denotes the integral over all angles.
+
+\begin{table}[htb]
+  \centering
+  \caption{The 1x1d model \eqref{eq:rte-1x1d} and the 2x1d model
+    \eqref{eq:rte-2x1d} as special cases of \eqref{eq:rte-common}.}
+  \label{tab:rte-common}
+  \begin{tabular}{lll}
+    \toprule
+    & 1x1d & 2x1d \\
+    \midrule
+    spatial variable $\mathbf{x}$ & $x \in [0,1]$ & $(x,y) \in [0,1]^2$ \\
+    angular variable $\omega$ & $\mu \in [-1,1]$ & $\varphi \in [0,2\pi)$ \\
+    size of the angular domain $|D_\omega|$ & $2$ & $2\pi$ \\
+    velocity $\mathbf{v}(\omega)$ & $\mu/\varepsilon$
+      & $c_{\mathrm{adv}}\,(\cos\varphi, \sin\varphi)$ \\
+    scattering coefficient $c_s(\mathbf{x})$ & $\sigma(x)/\varepsilon^2$ & $c_s(x,y)$ \\
+    total coefficient $c_t(\mathbf{x})$ & $\sigma(x)/\varepsilon^2$ & $c_t(x,y)$ \\
+    source $Q(\mathbf{x})$ & $0$ & $Q(x,y)$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsubsection{Low-rank approximation}
+
+We now approximate the distribution function by
+\begin{equation}
+  f(t,\mathbf{x},\omega) \approx
+  \sum_{i,j=1}^{r} U_i(t,\mathbf{x})\, S_{ij}(t)\, V_j(t,\omega),
+  \qquad
+  \langle U_i, U_k \rangle_{\mathbf{x}} = \delta_{ik}, \quad
+  \langle V_j, V_l \rangle_\omega = \delta_{jl},
+  \label{eq:lowrank}
+\end{equation}
+where $r$ denotes the rank. The functions $U_i$ form an orthonormal basis in
+space, the $V_j$ an orthonormal basis in angle, and
+$S = (S_{ij}) \in \mathbb{R}^{r \times r}$ contains the coefficients coupling
+the two bases. In its form, this resembles a truncated singular value
+decomposition (SVD) \cite{golubMatrixComputations2013, klemaSingularValueDecomposition1980}, with the difference that $S$ does not have
+to be diagonal.
+
+After discretizing space with $N$ points and angle with $M$ points, the factors
+become matrices, and \eqref{eq:lowrank} reads
+\begin{equation}
+  f \approx U S V^T, \qquad
+  U \in \mathbb{R}^{N \times r}, \quad
+  S \in \mathbb{R}^{r \times r}, \quad
+  V \in \mathbb{R}^{M \times r},
+  \label{eq:lowrank-matrix}
+\end{equation}
+
+with $N = N_x$ in the 1x1d and $N = N_x N_y$ in the 2x1d case. Instead of the
+$NM$ values of $f$, only $(N + M)\, r + r^2$ values have to be stored, which
+significantly reduces the memory demand as long as $r$ is small compared to $N$
+and $M$.
+
+\subsubsection{Projector splitting integrator (PSI)}
+
+The evolution equations for $U$, $S$ and $V$ in Eq.~\eqref{eq:lowrank} are
+obtained by projecting $F(f)$ onto the tangent space of the low-rank manifold at
+the current position \cite{kochDynamicalLowRankApproximation2007}. The projector
+splitting integrator (PSI) splits this projection into three parts
+\cite{lubichProjectorsplittingIntegratorDynamical2013}. Its main advantage is its
+robustness, even if $S$ has small singular values
+\cite{cerutiUnconventionalRobustIntegrator2022,
+brunnerDomainDecompositionDynamical2027}. Figure~\ref{fig:psi} shows the basic
+procedure, in which the low-rank factors are updated one after another to advance
+the system to the next time step.
+
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}[
+      font=\small,
+      fixed/.style={draw=black!55, fill=black!8},
+      evolved/.style={draw=blue!60!black, fill=blue!22, very thick},
+      flow/.style={-{Stealth[length=2.2mm]}, thick}
+    ]
+    % K-step
+    \node at (1.35,0.45) {\textbf{K-step}};
+    \draw[evolved] (0,0) rectangle (0.6,-2);
+    \node at (0.3,-1) {$K$};
+    \draw[fixed] (0.8,0) rectangle (2.7,-0.6);
+    \node at (1.75,-0.3) {$(V^n)^T$};
+    \draw[flow] (3.0,-1) -- node[above] {QR} (4.3,-1);
+    % S-step
+    \node at (6.35,0.45) {\textbf{S-step}};
+    \draw[fixed] (4.6,0) rectangle (5.2,-2);
+    \node[rotate=90] at (4.9,-1) {$U^{n+1}$};
+    \draw[evolved] (5.4,0) rectangle (6.0,-0.6);
+    \node at (5.7,-0.3) {$S$};
+    \draw[fixed] (6.2,0) rectangle (8.1,-0.6);
+    \node at (7.15,-0.3) {$(V^n)^T$};
+    \draw[flow] (8.4,-1) -- node[above] {$L = V^n S^T$} (10.3,-1);
+    % L-step
+    \node at (11.95,0.45) {\textbf{L-step}};
+    \draw[fixed] (10.6,0) rectangle (11.2,-2);
+    \node[rotate=90] at (10.9,-1) {$U^{n+1}$};
+    \draw[evolved] (11.4,0) rectangle (13.3,-0.6);
+    \node at (12.35,-0.3) {$L^T$};
+    \draw[flow] (12.35,-0.75) -- node[right] {QR} (12.35,-1.5);
+    \node at (12.45,-1.8) {$S^{n+1},\, V^{n+1}$};
+  \end{tikzpicture}
+  \caption{One time step of the PSI integrator in matrix form. The factor that is evolves in each step is 
+  hilighed in blue, the factors that are kept fixed in grey.}
+  \label{fig:psi}
+\end{figure}
+
+Let now $f^n = \sum_{i,j} U_i^n S_{ij}^n V_j^n$ be the approximation at time $t_n$, where all sums run from $1$ to $r$. The approximation at $t_{n+1} = t_n + \Delta t$ is then computed as follows:
+
+\begin{enumerate}
+	\item \textbf{K-Step:} Here the angular basis $V^n$ is kept fixed and the other two factors are combined into $K_j = \sum_i = U_i S_{ij}$, we solve 
+	\begin{equation}
+      \partial_t K_j = \Big\langle V_j^n,
+        F\Big( \sum_{k} K_k V_k^n \Big) \Big\rangle_\omega,
+      \qquad K_j(t_n) = \sum_{i} U_i^n S_{ij}^n,
+      \label{eq:psi-k}
+    \end{equation}
+	up to $t_{n+1}$. A QR decomposition $K_j(t_{n+1}) = \sum_{i} U_i^{n+1} \hat{S}_{ij}$ then gives the new spatial basis $U^{n+1}$ and the coefficients $\hat{S}$.
+	\item \textbf{S-Step:} This involves keeping both bases fixed, and changing the coefficients according to 
+	 \begin{equation}
+      \partial_t S_{ij} = -\Big\langle U_i^{n+1} V_j^n,
+        F\Big( \sum_{k,l} U_l^{n+1} S_{lk} V_k^n \Big)
+        \Big\rangle_{\mathbf{x},\omega},
+      \qquad S_{ij}(t_n) = \hat{S}_{ij} .
+      \label{eq:psi-s}
+    \end{equation}
+
+\end{enumerate}
+
+
+
+\subsection{Domain Decomposition}
+\label{sec:domain-decomposition}
+
+
+\subsection{Parallelisation with MPI}
+
+
+This section introduces the concepts of parallel computing that are used to
+speed up the domain decomposition approach from
+Sec.~\ref{sec:domain-decomposition}. We start with the Message Passing Interface
+(MPI) and its Python implementation \texttt{mpi4py}
+\cite{rogowskiMpi4pyfuturesMPIBasedAsynchronous2023,dalcinMPIPython2005},
+followed by the types of communication used in this work. Finally, we define the
+quantities with which the parallel performance is measured. For a detailed
+introduction to the topic, one can refer to
+\cite{nelliParallelHighPerformance2026,eijkhoutPARALLELPROGRAMMINGMPI2017,eijkhoutArtHighPerformance2022a}.
+
+
+\subsubsection{Basics of Message Passing and Open MPI}
+
+Considering the organization of memory, parallel computers can be commonly divided
+into two classes, as illustrated in
+Figure~\ref{fig:memory-models}. In a \textit{shared memory} system, all processing
+units access the same memory, as is common for a single modern compute node. Modern
+high-performance computing (HPC) clusters, which consist of many such nodes, use a
+\textit{distributed memory} system across the nodes. Here, every process has its own
+memory, and data of other processes is only available if it is explicitly sent over a
+network.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+      font=\small,
+      box/.style={draw, minimum width=1.6cm, minimum height=0.75cm, inner sep=0pt,
+        text height=1.5ex, text depth=0.4ex},
+      cpu/.style={box, fill=blue!15},
+      mem/.style={box, fill=orange!25},
+      net/.style={draw, fill=black!8, minimum height=0.65cm, inner sep=0pt},
+      link/.style={{Stealth[length=1.8mm]}-{Stealth[length=1.8mm]}, thick}
+    ]
+    % (a) shared memory
+    \foreach \i in {0, 1, 2, 3} {
+      \node[cpu] (c\i) at (1.8*\i, 0) {CPU \i};
+      \draw[link] (c\i.south) -- (1.8*\i, -1.1);
+    }
+    \node[mem, minimum width=7cm] at (2.7, -1.475) {shared memory};
+    \node at (2.7, -3.55) {(a) Shared memory};
+    % (b) distributed memory
+    \begin{scope}[xshift=8.2cm]
+      \foreach \i in {0, 1, 2, 3} {
+        \node[cpu] (d\i) at (1.8*\i, 0) {CPU \i};
+        \node[mem] (m\i) at (1.8*\i, -1.475) {memory};
+        \draw[link] (d\i.south) -- (m\i.north);
+        \draw[link] (m\i.south) -- (1.8*\i, -2.45);
+      }
+      \node[net, minimum width=7cm] at (2.7, -2.775) {network};
+      \node at (2.7, -3.55) {(b) Distributed memory};
+    \end{scope}
+  \end{tikzpicture}
+  \caption{Organization of memory in parallel computers. (a) All processing units
+    access one common memory. (b) Every process, here one per CPU, has its own
+    memory, and data is exchanged as messages over a network.}
+  \label{fig:memory-models}
+\end{figure}
+
+The Message Passing Interface (MPI) is an established standard for programming such
+systems \cite{luskMPIMessagePassingInterface1995}. It defines the names, arguments and
+behaviour of the communication routines, while the routines themselves are provided by
+an implementation, such as Open MPI \cite{gabriel04:_open_mpi}, which was used in this
+thesis. As the solver is written in Python, Open MPI is accessed through the
+\texttt{mpi4py} package. A program with $p$
+processes, here $p = 4$, can be started via
+\begin{center}
+  \texttt{mpirun -n 4 python solver.py}
+\end{center}
+
+
 
 
 

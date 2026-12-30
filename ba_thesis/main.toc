@@ -5,7 +5,13 @@
 \contentsline {subsection}{\numberline {2.1}The Radiative Transfer Equation}{2}{subsection.2.1}%
 \contentsline {subsubsection}{\numberline {2.1.1}The 1x1d model}{2}{subsubsection.2.1.1}%
 \contentsline {subsubsection}{\numberline {2.1.2}The 2x1d model}{2}{subsubsection.2.1.2}%
-\contentsline {subsection}{\numberline {2.2}Dynamic low-rank approximation}{3}{subsection.2.2}%
-\contentsline {section}{\numberline {3}Results and Discussion}{4}{section.3}%
-\contentsline {section}{\numberline {4}Conclusion and Outlook}{5}{section.4}%
-\contentsline {section}{\numberline {5}Appendix}{6}{section.5}%
+\contentsline {subsection}{\numberline {2.2}Dynamical low-rank approximation}{3}{subsection.2.2}%
+\contentsline {subsubsection}{\numberline {2.2.1}Common form of both models}{3}{subsubsection.2.2.1}%
+\contentsline {subsubsection}{\numberline {2.2.2}Low-rank approximation}{3}{subsubsection.2.2.2}%
+\contentsline {subsubsection}{\numberline {2.2.3}Projector splitting integrator (PSI)}{4}{subsubsection.2.2.3}%
+\contentsline {subsection}{\numberline {2.3}Domain Decomposition}{4}{subsection.2.3}%
+\contentsline {subsection}{\numberline {2.4}Parallelisation with MPI}{4}{subsection.2.4}%
+\contentsline {subsubsection}{\numberline {2.4.1}Basics of Message Passing and Open MPI}{4}{subsubsection.2.4.1}%
+\contentsline {section}{\numberline {3}Results and Discussion}{6}{section.3}%
+\contentsline {section}{\numberline {4}Conclusion and Outlook}{7}{section.4}%
+\contentsline {section}{\numberline {5}Appendix}{8}{section.5}%
