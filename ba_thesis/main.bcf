@@ -2401,6 +2401,7 @@
     <bcf:citekey order="32">gabriel04:_open_mpi</bcf:citekey>
     <bcf:citekey order="33">karpMeasuringParallelProcessor1990</bcf:citekey>
     <bcf:citekey order="33">crowlHowMeasurePresent1994</bcf:citekey>
+    <bcf:citekey order="34">brunnerDomainDecompositionDynamical2027</bcf:citekey>
   </bcf:section>
   <!-- SORTING TEMPLATES -->
   <bcf:sortingtemplate name="none">

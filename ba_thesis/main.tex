@@ -686,8 +686,6 @@ processes, here $p = 4$, can be started via
 In order to evaluate the performance of the parallelization, we need quantities that describe how fast the programm is,
 how well it scales with the number of processes, and why it deviates from ideal scaling. Based on several authors \cite{karpMeasuringParallelProcessor1990,crowlHowMeasurePresent1994} these are introduced in the following.
 
-\textbf{Run time}
-
 \paragraph*{Run time}
 The basic quantity is the wall-clock time $T_p$ per time step on $p$ processes. Since a
 simulation is only finished when all its processes are done, $T_p$ is determined by the
@@ -697,6 +695,70 @@ total run times on different grids are therefore not directly comparable. To als
 estimate how much time is lost to communication and waiting, we analyze the ratio
 $\overline{W} / T_p$, where $\overline{W}$ is the computing time per time step, averaged
 over all processes.
+
+\paragraph*{Speedup and efficiency}
+The \textit{speedup} $S_p$ and the \textit{parallel efficiency} $E_p$ are defined as
+\begin{equation}
+  S_p = \frac{T_1}{T_p}, \qquad E_p = \frac{S_p}{p},
+  \label{eq:speedup}
+\end{equation}
+where $S_p = p$, or equivalently $E_p = 1$, is the ideal case. In Eq. \eqref{eq:speedup} $T_1$ is the run time per time step 
+on one process. For the domain decomposition, there are two
+natural choices for it:
+\begin{itemize}
+  \item $T_1^{\mathrm{DD}}$ is the time needed to compute all $n$ subdomains on one
+        process. The serial and the parallel run then perform the same computations, and
+        $S_p^{\mathrm{DD}}$ describes the quality of the parallelization.
+  \item $T_1^{\mathrm{SD}}$ is the time needed to compute a single domain on one process,
+        i.e.\ the low-rank method without domain decomposition. Then
+        $S_p^{\mathrm{SD}}$ describes the total gain over this method.
+\end{itemize}
+Unless stated otherwise, we use $T_1 = T_1^{\mathrm{DD}}$. The two speedups are related by
+\begin{equation}
+  S_p^{\mathrm{SD}} = G_n \, S_p^{\mathrm{DD}},
+  \qquad
+  G_n = \frac{T_1^{\mathrm{SD}}}{T_1^{\mathrm{DD}}},
+  \label{eq:speedup-relation}
+\end{equation}
+where $G_n$ describes the gain from the decomposition itself, already on one process.
+
+To quantify $G_n$ further, we use the complexity analysis of
+\cite{brunnerDomainDecompositionDynamical2027}. With $N$ grid points in space and $M$
+in angle, as in Eq.~\eqref{eq:lowrank-matrix}, the cost of one time step on a single
+domain with a small rank $r_{\mathrm{SD}}$ scales as
+\begin{equation}
+  T_1^{\mathrm{SD}} \sim (N + M)\, r_{\mathrm{SD}}^2.
+  \label{eq:cost-sd}
+\end{equation}
+With domain decomposition, each of the $n$ subdomains contains only $N/n$ grid points in
+space, but still all $M$ points in angle. The ranks generally differ between the
+subdomains, but for a simple estimate we assume a common rank $r_{\mathrm{DD}}$. The
+total cost is then
+\begin{equation}
+  T_1^{\mathrm{DD}} \sim
+  n \left( \frac{N}{n} + M \right) r_{\mathrm{DD}}^2
+  = (N + n M)\, r_{\mathrm{DD}}^2.
+  \label{eq:cost-dd}
+\end{equation}
+Inserting both into Eq.~\eqref{eq:speedup-relation} yields
+\begin{equation}
+  G_n \approx
+  \frac{N + M}{N + n M}
+  \left( \frac{r_{\mathrm{SD}}}{r_{\mathrm{DD}}} \right)^2.
+  \label{eq:gain-estimate}
+\end{equation}
+Since the first fraction lies between $1/n$ and $1$, the gain is bounded by
+\begin{equation}
+  \frac{1}{n} \left( \frac{r_{\mathrm{SD}}}{r_{\mathrm{DD}}} \right)^2
+  \lesssim G_n \lesssim
+  \left( \frac{r_{\mathrm{SD}}}{r_{\mathrm{DD}}} \right)^2.
+  \label{eq:decomposition-gain}
+\end{equation}
+The upper bound is approached if the spatial part dominates, i.e.\ $N \gg n M$. It shows
+that the decomposition can only be faster on one process if it lowers the rank. The
+lower bound is approached if the angular part dominates, i.e.\ $M \gg N$. In this case,
+the rank must decrease by more than a factor of $\sqrt{n}$ to compensate for the $n$
+separate angular bases.
 
 
 \newpage

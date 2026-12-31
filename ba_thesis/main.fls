@@ -1652,11 +1652,17 @@ INPUT /usr/share/texlive/texmf-dist/fonts/tfm/public/sansmathfonts/ssmsbm10.tfm
 INPUT /usr/share/texmf/fonts/tfm/public/lm/rm-lmbx10.tfm
 INPUT /usr/share/texmf/fonts/tfm/public/lm/lmmib10.tfm
 INPUT /usr/share/texmf/fonts/tfm/public/lm/lmbsy10.tfm
+INPUT /usr/share/texmf/tex/latex/lm/ts1lmr.fd
+INPUT /usr/share/texmf/tex/latex/lm/ts1lmr.fd
+INPUT /usr/share/texmf/tex/latex/lm/ts1lmr.fd
+INPUT /usr/share/texmf/tex/latex/lm/ts1lmr.fd
+INPUT /usr/share/texmf/fonts/tfm/public/lm/ts1-lmr12.tfm
 INPUT /media/storage_5/lme/ba_mathe/Domain-decomposition-dynamical-low-rank-method-for-the-radiative-transfer-equation/ba_thesis/main.aux
 INPUT /media/storage_5/lme/ba_mathe/Domain-decomposition-dynamical-low-rank-method-for-the-radiative-transfer-equation/ba_thesis/main.out
 INPUT /media/storage_5/lme/ba_mathe/Domain-decomposition-dynamical-low-rank-method-for-the-radiative-transfer-equation/ba_thesis/main.out
 INPUT /media/storage_5/lme/ba_mathe/Domain-decomposition-dynamical-low-rank-method-for-the-radiative-transfer-equation/ba_thesis/main.run.xml
 OUTPUT /media/storage_5/lme/ba_mathe/Domain-decomposition-dynamical-low-rank-method-for-the-radiative-transfer-equation/ba_thesis/main.run.xml
+INPUT /usr/share/texmf/fonts/enc/dvips/lm/lm-ts1.enc
 INPUT /usr/share/texmf/fonts/enc/dvips/lm/lm-ec.enc
 INPUT /usr/share/texmf/fonts/enc/dvips/lm/lm-rm.enc
 INPUT /usr/share/texmf/fonts/enc/dvips/lm/lm-mathit.enc
@@ -1678,4 +1684,5 @@ INPUT /usr/share/texmf/fonts/type1/public/lm/lmr8.pfb
 INPUT /usr/share/texmf/fonts/type1/public/lm/lmri12.pfb
 INPUT /usr/share/texmf/fonts/type1/public/lm/lmsy10.pfb
 INPUT /usr/share/texmf/fonts/type1/public/lm/lmsy8.pfb
+INPUT /usr/share/texlive/texmf-dist/fonts/type1/public/sansmathfonts/ssmsam10.pfb
 INPUT /usr/share/texlive/texmf-dist/fonts/type1/public/sansmathfonts/ssmsbm10.pfb

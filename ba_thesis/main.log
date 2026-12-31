@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.14159265-2.6-1.40.21 (TeX Live 2020/Debian) (preloaded format=pdflatex 2024.11.5)  30 DEC 2026 22:02
+This is pdfTeX, Version 3.14159265-2.6-1.40.21 (TeX Live 2020/Debian) (preloaded format=pdflatex 2024.11.5)  31 DEC 2026 10:59
 entering extended mode
  restricted \write18 enabled.
  file:line:error style messages enabled.
@@ -1425,12 +1425,16 @@ Package microtype Info: Loading generic protrusion settings for font family
  [1] [2] [3]
 LaTeX Font Info:    External font `lmex10' loaded for size
 (Font)              <10.95> on input line 527.
- [4] [5] [6] [7] [8] [9]
-Overfull \hbox (8.09755pt too wide) in paragraph at lines 726--726
+ [4] [5]
+LaTeX Font Info:    Trying to load font information for TS1+lmr on input line 709.
+ (/usr/share/texmf/tex/latex/lm/ts1lmr.fd
+File: ts1lmr.fd 2009/10/30 v1.6 Font defs for Latin Modern
+) [6] [7] [8] [9] [10]
+Overfull \hbox (8.09755pt too wide) in paragraph at lines 788--788
 []\T1/lmr/m/n/12 (-20) StefanBrunner2709 StefanBrunner2709/Domain-Decomposition-Dynamical-Low-Rank-
  []
 
-[10] [11] (/media/storage_5/lme/ba_mathe/Domain-decomposition-dynamical-low-rank-method-for-the-radiative-transfer-equation/ba_thesis/main.aux)
+[11] [12] (/media/storage_5/lme/ba_mathe/Domain-decomposition-dynamical-low-rank-method-for-the-radiative-transfer-equation/ba_thesis/main.aux)
 Package rerunfilecheck Info: File `main.out' has not changed.
 (rerunfilecheck)             Checksum: 7EB4145067C453D3875FCD07899C2BD1;1221.
 Package logreq Info: Writing requests to 'main.run.xml'.
@@ -1438,18 +1442,18 @@ Package logreq Info: Writing requests to 'main.run.xml'.
 
  ) 
 Here is how much of TeX's memory you used:
- 38442 strings out of 479304
- 746332 string characters out of 5869779
- 1515741 words of memory out of 5000000
- 54612 multiletter control sequences out of 15000+600000
- 496161 words of font info for 186 fonts, out of 8000000 for 9000
+ 38498 strings out of 479304
+ 747487 string characters out of 5869779
+ 1515934 words of memory out of 5000000
+ 54649 multiletter control sequences out of 15000+600000
+ 496862 words of font info for 191 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
- 87i,12n,131p,4168b,2043s stack positions out of 5000i,500n,10000p,200000b,80000s
-{/usr/share/texmf/fonts/enc/dvips/lm/lm-ec.enc}{/usr/share/texmf/fonts/enc/dvips/lm/lm-rm.enc}{/usr/share/texmf/fonts/enc/dvips/lm/lm-mathit.enc}{/usr/share/texmf/fonts/enc/dvips/lm/lm-mathsy.enc}{/usr/share/texmf/fonts/enc/dvips/lm/lm-mathex.enc}{/usr/share/texlive/texmf-dist/fonts/enc/dvips/inconsolata/i4-t1-0.enc}</usr/share/texlive/texmf-dist/fonts/type1/public/inconsolata/Inconsolata-zi4r.pfb></usr/share/texmf/fonts/type1/public/lm/lmbx10.pfb></usr/share/texmf/fonts/type1/public/lm/lmbx12.pfb></usr/share/texmf/fonts/type1/public/lm/lmbx8.pfb></usr/share/texmf/fonts/type1/public/lm/lmex10.pfb></usr/share/texmf/fonts/type1/public/lm/lmmi10.pfb></usr/share/texmf/fonts/type1/public/lm/lmmi12.pfb></usr/share/texmf/fonts/type1/public/lm/lmmi8.pfb></usr/share/texmf/fonts/type1/public/lm/lmr10.pfb></usr/share/texmf/fonts/type1/public/lm/lmr12.pfb></usr/share/texmf/fonts/type1/public/lm/lmr17.pfb></usr/share/texmf/fonts/type1/public/lm/lmr8.pfb></usr/share/texmf/fonts/type1/public/lm/lmri12.pfb></usr/share/texmf/fonts/type1/public/lm/lmsy10.pfb></usr/share/texmf/fonts/type1/public/lm/lmsy8.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/sansmathfonts/ssmsbm10.pfb>
-Output written on /media/storage_5/lme/ba_mathe/Domain-decomposition-dynamical-low-rank-method-for-the-radiative-transfer-equation/ba_thesis/main.pdf (18 pages, 1415648 bytes).
+ 87i,12n,131p,4168b,2045s stack positions out of 5000i,500n,10000p,200000b,80000s
+{/usr/share/texmf/fonts/enc/dvips/lm/lm-ts1.enc}{/usr/share/texmf/fonts/enc/dvips/lm/lm-ec.enc}{/usr/share/texmf/fonts/enc/dvips/lm/lm-rm.enc}{/usr/share/texmf/fonts/enc/dvips/lm/lm-mathit.enc}{/usr/share/texmf/fonts/enc/dvips/lm/lm-mathsy.enc}{/usr/share/texmf/fonts/enc/dvips/lm/lm-mathex.enc}{/usr/share/texlive/texmf-dist/fonts/enc/dvips/inconsolata/i4-t1-0.enc}</usr/share/texlive/texmf-dist/fonts/type1/public/inconsolata/Inconsolata-zi4r.pfb></usr/share/texmf/fonts/type1/public/lm/lmbx10.pfb></usr/share/texmf/fonts/type1/public/lm/lmbx12.pfb></usr/share/texmf/fonts/type1/public/lm/lmbx8.pfb></usr/share/texmf/fonts/type1/public/lm/lmex10.pfb></usr/share/texmf/fonts/type1/public/lm/lmmi10.pfb></usr/share/texmf/fonts/type1/public/lm/lmmi12.pfb></usr/share/texmf/fonts/type1/public/lm/lmmi8.pfb></usr/share/texmf/fonts/type1/public/lm/lmr10.pfb></usr/share/texmf/fonts/type1/public/lm/lmr12.pfb></usr/share/texmf/fonts/type1/public/lm/lmr17.pfb></usr/share/texmf/fonts/type1/public/lm/lmr8.pfb></usr/share/texmf/fonts/type1/public/lm/lmri12.pfb></usr/share/texmf/fonts/type1/public/lm/lmsy10.pfb></usr/share/texmf/fonts/type1/public/lm/lmsy8.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/sansmathfonts/ssmsam10.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/sansmathfonts/ssmsbm10.pfb>
+Output written on /media/storage_5/lme/ba_mathe/Domain-decomposition-dynamical-low-rank-method-for-the-radiative-transfer-equation/ba_thesis/main.pdf (19 pages, 1429086 bytes).
 PDF statistics:
- 433 PDF objects out of 1000 (max. 8388607)
- 373 compressed objects within 4 object streams
- 90 named destinations out of 1000 (max. 500000)
- 51962 words of extra memory for PDF output out of 61914 (max. 10000000)
+ 457 PDF objects out of 1000 (max. 8388607)
+ 395 compressed objects within 4 object streams
+ 97 named destinations out of 1000 (max. 500000)
+ 54010 words of extra memory for PDF output out of 61914 (max. 10000000)
 

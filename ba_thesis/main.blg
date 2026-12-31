@@ -1,20 +1,20 @@
 [0] Config.pm:311> INFO - This is Biber 2.16
 [0] Config.pm:314> INFO - Logfile is 'main.blg'
-[74] biber:340> INFO - === Wed Dec 30, 2026, 21:52:52
-[88] Biber.pm:415> INFO - Reading 'main.bcf'
-[151] Biber.pm:952> INFO - Found 44 citekeys in bib section 0
-[163] Biber.pm:4340> INFO - Processing section 0
-[171] Biber.pm:4531> INFO - Looking for bibtex format file 'refs.bib' for section 0
-[177] bibtex.pm:1689> INFO - LaTeX decoding ...
-[261] bibtex.pm:1494> INFO - Found BibTeX data source 'refs.bib'
-[264] Utils.pm:384> WARN - Duplicate entry key: 'trueloveThreedimensionalRadiationAbsorbingemittingscattering1988' in file 'refs.bib', skipping ...
-[344] Utils.pm:384> WARN - ISBN '978-3-527-41449-9 978-3-527-61817-0' in entry 'rybickiRadiativeProcessesAstrophysics1985' is invalid - run biber with '--validate_datamodel' for details.
-[347] Utils.pm:384> WARN - ISBN '978-0-471-28166-5 978-0-471-72372-1' in entry 'liangQuantitativeRemoteSensing2003' is invalid - run biber with '--validate_datamodel' for details.
-[535] Utils.pm:384> WARN - legacy month field 'September' in entry 'gabriel04:_open_mpi' is not an integer - this will probably not sort properly.
-[579] UCollate.pm:68> INFO - Overriding locale 'en-US' defaults 'normalization = NFD' with 'normalization = prenormalized'
-[579] UCollate.pm:68> INFO - Overriding locale 'en-US' defaults 'variable = shifted' with 'variable = non-ignorable'
-[579] Biber.pm:4168> INFO - Sorting list 'none/global//global/global' of type 'entry' with template 'none' and locale 'en-US'
-[579] Biber.pm:4174> INFO - No sort tailoring available for locale 'en-US'
-[609] bbl.pm:654> INFO - Writing 'main.bbl' with encoding 'UTF-8'
-[650] bbl.pm:757> INFO - Output to main.bbl
-[650] Biber.pm:128> INFO - WARNINGS: 4
+[85] biber:340> INFO - === Thu Dec 31, 2026, 10:57:42
+[101] Biber.pm:415> INFO - Reading 'main.bcf'
+[180] Biber.pm:952> INFO - Found 44 citekeys in bib section 0
+[195] Biber.pm:4340> INFO - Processing section 0
+[206] Biber.pm:4531> INFO - Looking for bibtex format file 'refs.bib' for section 0
+[213] bibtex.pm:1689> INFO - LaTeX decoding ...
+[316] bibtex.pm:1494> INFO - Found BibTeX data source 'refs.bib'
+[320] Utils.pm:384> WARN - Duplicate entry key: 'trueloveThreedimensionalRadiationAbsorbingemittingscattering1988' in file 'refs.bib', skipping ...
+[422] Utils.pm:384> WARN - ISBN '978-3-527-41449-9 978-3-527-61817-0' in entry 'rybickiRadiativeProcessesAstrophysics1985' is invalid - run biber with '--validate_datamodel' for details.
+[426] Utils.pm:384> WARN - ISBN '978-0-471-28166-5 978-0-471-72372-1' in entry 'liangQuantitativeRemoteSensing2003' is invalid - run biber with '--validate_datamodel' for details.
+[659] Utils.pm:384> WARN - legacy month field 'September' in entry 'gabriel04:_open_mpi' is not an integer - this will probably not sort properly.
+[715] UCollate.pm:68> INFO - Overriding locale 'en-US' defaults 'variable = shifted' with 'variable = non-ignorable'
+[715] UCollate.pm:68> INFO - Overriding locale 'en-US' defaults 'normalization = NFD' with 'normalization = prenormalized'
+[716] Biber.pm:4168> INFO - Sorting list 'none/global//global/global' of type 'entry' with template 'none' and locale 'en-US'
+[716] Biber.pm:4174> INFO - No sort tailoring available for locale 'en-US'
+[752] bbl.pm:654> INFO - Writing 'main.bbl' with encoding 'UTF-8'
+[792] bbl.pm:757> INFO - Output to main.bbl
+[792] Biber.pm:128> INFO - WARNINGS: 4
